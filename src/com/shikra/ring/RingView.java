@@ -75,8 +75,6 @@ final class RingView extends View {
         invalidate();
     }
 
-    boolean hasContent() { return live != null || top != null; }
-
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
     void pulse() {
         stopAnim();

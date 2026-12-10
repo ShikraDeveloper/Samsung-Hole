@@ -15,7 +15,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Build
-        run: ./build.sh
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        # same key every build, or installs over the old APK fail and Android resets its permissions
+        run: |
+          test -n "$KS_B64" && echo "$KS_B64" | base64 -d > shikra-ring.keystore
+          ./build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ShikraRing-apk

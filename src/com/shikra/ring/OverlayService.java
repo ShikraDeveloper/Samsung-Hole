@@ -17,6 +17,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
@@ -96,6 +97,7 @@ public class OverlayService extends AccessibilityService
 
     @Override
     protected void onServiceConnected() {
+        Log.i("ShikraRing", "accessibility service connected");
         density = getResources().getDisplayMetrics().density;
         wm = getSystemService(WindowManager.class);
         sp = Prefs.get(this);
@@ -157,6 +159,7 @@ public class OverlayService extends AccessibilityService
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if (ring == null) return; // not connected yet: wm is null
         hidePopup();
         layout();
         refresh(false);
@@ -252,7 +255,7 @@ public class OverlayService extends AccessibilityService
     }
 
     private boolean addView(View v, WindowManager.LayoutParams p) {
-        try { wm.addView(v, p); return true; } catch (Exception e) { return false; }
+        try { wm.addView(v, p); return true; } catch (Exception e) { Log.w("ShikraRing", "addView failed", e); return false; }
     }
 
     private void removeView(View v, boolean added) {

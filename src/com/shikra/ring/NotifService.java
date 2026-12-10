@@ -95,7 +95,7 @@ public class NotifService extends NotificationListenerService {
                 lv = new Hub.Live();
                 lv.type = Hub.CALL;
                 lv.label = title;
-                lv.chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.when > 0;
+                lv.chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER); // when>0 is always true, so it timed ringing calls
                 lv.when = n.when;
             } else if (ongoing && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) {
                 lv = new Hub.Live();
