@@ -354,7 +354,7 @@ public class OverlayService extends AccessibilityService
         }
         ring.setAlpha(0f);
         pill.show(icon, it.app, lk ? it.app : it.title,
-                lk ? (Hub.items.size() > 1 ? Hub.items.size() + " new messages" : "New message") : it.text,
+                lk ? "New message" : it.text,
                 this::hidePill);
     }
 
