@@ -137,14 +137,15 @@ final class PopupView extends LinearLayout {
         header(it.color, it.app, Hub.items.size() > 1 ? Hub.items.size() + " new" : "now");
 
         LinearLayout who = row();
-        TextView av = tv(it.title.isEmpty() ? "?" : it.title.substring(0, 1).toUpperCase(), 15, 0xFF06080B, true);
+        String title = locked ? it.app : it.title; // the sender is private too, like Samsung's lock screen
+        TextView av = tv(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(), 15, 0xFF06080B, true);
         av.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(it.color);
         av.setBackground(circle);
         who.addView(av, new LayoutParams(dp(38), dp(38)));
-        TextView t = tv(it.title, 15, 0xFFF1F3F5, true);
+        TextView t = tv(title, 15, 0xFFF1F3F5, true);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         who.addView(t, weight(10));
