@@ -224,7 +224,8 @@ public class OverlayService extends AccessibilityService
         WindowManager.LayoutParams rp = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         rp.width = WindowManager.LayoutParams.MATCH_PARENT;
-        rp.height = barH;
+        // ring + glow reach below the status bar (holeR + 3.2dp + up to 8dp gap + 10dp glow); window is not touchable
+        rp.height = Math.max(barH, (int) (cy + holeR + 24 * density));
         rp.gravity = Gravity.TOP | Gravity.START;
         if (ringAdded) wm.updateViewLayout(ring, rp);
         else ringAdded = addView(ring, rp);
