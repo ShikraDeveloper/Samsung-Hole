@@ -42,6 +42,8 @@ final class Hub {
         long postTime;
         /** The message's own time: changes for a new message, not for a silent re-post. */
         long when;
+        /** Silenced by Do Not Disturb: never counts as a new message. */
+        boolean quiet;
         PendingIntent content;
         Notification.Action reply;
         List<Notification.Action> actions = new ArrayList<>();
@@ -71,7 +73,7 @@ final class Hub {
         for (Item i : newItems) {
             String sig = i.when + "|" + i.text;
             now.put(i.key, sig);
-            if (seen != null && !sig.equals(seen.get(i.key))) fresh = true;
+            if (seen != null && !i.quiet && !sig.equals(seen.get(i.key))) fresh = true;
         }
         if (seen == null || !now.isEmpty()) seen = now;
         items = newItems;

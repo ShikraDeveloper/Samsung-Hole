@@ -51,6 +51,7 @@ public class OverlayService extends AccessibilityService
     private PopupView popup;
     private PillView pill;
     private boolean pillAdded;
+    private String pillKey; // the notification the open island shows
     private boolean ringAdded, tapAdded, popupAdded;
     private boolean screenOn = true, landscape;
     private float density;
@@ -304,6 +305,8 @@ public class OverlayService extends AccessibilityService
         for (Hub.Item i : Hub.items) { pk.add(i.pkg); keys.add(i.key); }
         // replies belong to the notification they answered; once it is gone, forget them
         if (Hub.listener != null) sent.keySet().retainAll(keys);
+        // its notification was removed while the island showed it
+        if (pillKey != null && !keys.contains(pillKey)) { pillKey = null; pill.collapse(); }
         int icons = pk.size() + (Hub.live != null ? 1 : 0);
         icons = Math.min(icons, 4);
 
@@ -322,8 +325,10 @@ public class OverlayService extends AccessibilityService
             else popup.bind(false);
         }
 
-        if (fresh && screenOn && sp.getBoolean(Prefs.PULSE, true)) ring.pulse();
-        if (fresh && screenOn && !landscape && top != null && !popupAdded) showPill(top);
+        if (fresh && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
+            ring.pulse();
+            if (!landscape && top != null && !popupAdded) showPill(top);
+        }
 
         Hub.main.removeCallbacks(tick);
         if (needsTick()) Hub.main.postDelayed(tick, 1000);
@@ -353,12 +358,14 @@ public class OverlayService extends AccessibilityService
             if (!pillAdded) return;
         }
         ring.setAlpha(0f);
+        pillKey = it.key;
         pill.show(icon, it.app, lk ? it.app : it.title,
                 lk ? "New message" : it.text,
                 this::hidePill);
     }
 
     private void hidePill() {
+        pillKey = null;
         if (pill != null) pill.cancel();
         if (ring != null) ring.setAlpha(1f);
         if (!pillAdded) return;

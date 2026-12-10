@@ -153,8 +153,8 @@ public class NotifService extends NotificationListenerService {
             // ---- normal notifications ----
             if (ongoing) continue;
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
-            if (rankings != null && rankings.getRanking(sbn.getKey(), ranking)
-                    && ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) continue;
+            boolean ranked = rankings != null && rankings.getRanking(sbn.getKey(), ranking);
+            if (ranked && ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) continue;
 
             CharSequence txt = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
             if (txt == null) txt = ex.getCharSequence(Notification.EXTRA_TEXT);
@@ -170,6 +170,9 @@ public class NotifService extends NotificationListenerService {
             it.color = colorFor(pkg, n, -1);
             it.postTime = sbn.getPostTime();
             it.when = n.when > 0 ? n.when : it.postTime;
+            // Do Not Disturb (or the user's "hide pop-ups") silenced it: light the ring, but no island or pulse
+            it.quiet = ranked && (!ranking.matchesInterruptionFilter()
+                    || (ranking.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0);
             it.content = n.contentIntent;
             if (n.actions != null) {
                 for (Notification.Action a : n.actions) {
