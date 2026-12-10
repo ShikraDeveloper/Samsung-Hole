@@ -18,10 +18,11 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -111,8 +112,9 @@ public class OverlayService extends AccessibilityService
         ring = new RingView(this);
         tap = new View(this);
         tap.setContentDescription("Shikra Ring");
+        tap.setHapticFeedbackEnabled(false); // buzz() instead: View haptics obey the often-off "touch interactions" switch
         tap.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            buzz();
             togglePopup();
         });
         tap.setOnLongClickListener(v -> openTop());
@@ -362,15 +364,20 @@ public class OverlayService extends AccessibilityService
         if (needsTick()) popup.tick();
     }
 
-    /** Long-press opens the app straight away, like a tap on the Dynamic Island. */
+    /** Long-press opens the app straight away, like a tap on the Dynamic Island; nothing to open: the card. */
     private boolean openTop() {
+        buzz();
         Hub.Item it = Hub.top();
         Hub.Live lv = Hub.currentLive();
-        if (it != null) open(it.content, it.pkg);
-        else if (lv != null && lv.type != Hub.CHARGING) open(lv.content, lv.pkg);
-        else return false;
-        tap.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        boolean opened = it != null ? open(it.content, it.pkg)
+                : lv != null && lv.type != Hub.CHARGING && open(lv.content, lv.pkg);
+        if (!opened) togglePopup();
         return true;
+    }
+
+    private void buzz() {
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null) v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
     }
 
     /** Message text, replies and actions stay hidden until the phone is unlocked. */
@@ -397,20 +404,20 @@ public class OverlayService extends AccessibilityService
         return null;
     }
 
-    void open(PendingIntent pi, String pkg) {
+    /** @return false when there was nothing to open */
+    boolean open(PendingIntent pi, String pkg) {
         hidePopup();
         if (pi != null) {
             try {
                 pi.send(this, 0, null, null, null, null, bgStart());
-                return;
+                return true;
             } catch (Exception ignored) {}
         }
-        if (pkg == null) return;
+        if (pkg == null) return false;
         Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (li != null) {
-            li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try { startActivity(li); } catch (Exception ignored) {}
-        }
+        if (li == null) return false;
+        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(li); return true; } catch (Exception e) { return false; }
     }
 
     void runAction(Notification.Action a) {
