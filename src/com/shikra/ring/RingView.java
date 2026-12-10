@@ -97,7 +97,7 @@ final class RingView extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (live == null && top == null) return;
-        float rr = holeR + 3.2f * d + extra;
+        float rr = holeR + 1.3f * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
 
         // glow: newest notification colour, or green while on a call
         int glowColor = 0;
