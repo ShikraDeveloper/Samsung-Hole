@@ -114,7 +114,7 @@ final class RingView extends View {
         if (top != null) glowColor = top.color;
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
-            float outer = rr + 10 * d;
+            float outer = rr + (sides ? 4.5f : 10) * d; // with the capsule, keep the glow inside it
             int a = Math.min(255, (int) (210 * glowAlpha));
             glow.setShader(new RadialGradient(cx, cy, outer,
                     new int[]{0x00000000, 0x00000000, (glowColor & 0x00FFFFFF) | (a << 24), 0x00000000},
@@ -158,7 +158,7 @@ final class RingView extends View {
                 if (count > 1) badge = "+" + (count - 1);
             }
         }
-        float h2 = rr + 6 * d, pad = 8 * d, iconS = 18 * d;
+        float h2 = rr + 5 * d, pad = 8 * d, iconS = 18 * d;
         float minL = leftReserve + icons * 17 * d, maxR = width - rightReserve;
 
         float left = cx - h2, right = cx + h2;
