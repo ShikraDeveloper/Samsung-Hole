@@ -236,7 +236,7 @@ public class OverlayService extends AccessibilityService
                 }
             }
         }
-        ring.setGeometry(screenW, barH, cx, cy, holeR);
+        ring.setGeometry(screenW, cx, cy, holeR);
 
         if (landscape) {
             removeView(ring, ringAdded); ringAdded = false;
@@ -311,7 +311,7 @@ public class OverlayService extends AccessibilityService
         icons = Math.min(icons, 4);
 
         ring.setModel(lv, top, count, icons,
-                sp.getBoolean(Prefs.SIDES, true),
+                sp.getBoolean(Prefs.SIDES, true), locked(),
                 sp.getInt(Prefs.LEFT, Prefs.LEFT_DEF),
                 sp.getInt(Prefs.RIGHT, Prefs.RIGHT_DEF),
                 sp.getInt(Prefs.EXTRA, Prefs.EXTRA_DEF));
@@ -347,7 +347,7 @@ public class OverlayService extends AccessibilityService
     private void showPill(Hub.Item it) {
         boolean lk = locked();
         android.graphics.drawable.Drawable icon = null;
-        try { icon = getPackageManager().getApplicationIcon(it.pkg); } catch (Exception ignored) {}
+        try { icon = getPackageManager().getApplicationIcon(it.pkg).mutate(); } catch (Exception ignored) {}
         pill.setGeometry(screenW, cx, cy, holeR);
         if (!pillAdded) {
             WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);

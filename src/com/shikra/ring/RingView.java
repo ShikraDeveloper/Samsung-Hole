@@ -8,30 +8,36 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
-/** Draws the ring around the camera hole and the text on both sides. Not touchable. */
+import java.util.HashMap;
+import java.util.Map;
+
+/** Draws the ring around the camera hole and the compact island around it. Not touchable. */
 final class RingView extends View {
 
     private final float d;
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF oval = new RectF();
+    private final TextPaint sub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF oval = new RectF(), box = new RectF();
+    private final Map<String, Drawable> iconCache = new HashMap<>();
 
     // geometry (px)
-    private float cx, cy, holeR, barH;
+    private float cx, cy, holeR;
     private int width;
 
     // model
     private Hub.Live live;
     private Hub.Item top;
     private int count, icons;
-    private boolean sides = true;
+    private boolean sides = true, locked;
     private float leftReserve, rightReserve, extra;
 
     private float glowAlpha = 0.55f;
@@ -49,21 +55,24 @@ final class RingView extends View {
         tp.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
                 12.5f, c.getResources().getDisplayMetrics()));
         tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tp.setShadowLayer(2.5f * d, 0, 0, 0xAA000000);
+        sub.setTextSize(tp.getTextSize());
+        sub.setTypeface(tp.getTypeface());
+        sub.setColor(0xFF9AA3AE);
+        pill.setColor(0xFF000000);
         setWillNotDraw(false);
     }
 
-    void setGeometry(int w, float barH, float cx, float cy, float holeR) {
+    void setGeometry(int w, float cx, float cy, float holeR) {
         this.width = w;
-        this.barH = barH;
         this.cx = cx;
         this.cy = cy;
         this.holeR = holeR;
         invalidate();
     }
 
-    void setModel(Hub.Live live, Hub.Item top, int count, int icons, boolean sides,
+    void setModel(Hub.Live live, Hub.Item top, int count, int icons, boolean sides, boolean locked,
                   int leftReserveDp, int rightReserveDp, int extraDp) {
+        this.locked = locked;
         this.live = live;
         this.top = top;
         this.count = count;
@@ -98,6 +107,7 @@ final class RingView extends View {
     protected void onDraw(Canvas c) {
         if (live == null && top == null) return;
         float rr = holeR + 1.3f * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
+        if (sides) drawCompact(c, rr);
 
         // glow: newest notification colour, or green while on a call
         int glowColor = 0;
@@ -124,46 +134,73 @@ final class RingView extends View {
             c.drawCircle(cx, cy, rr, ring);
         }
 
-        if (!sides) return;
+    }
 
-        String left, right;
-        int sideColor;
+    /**
+     * iPhone-style compact island: a black capsule around the hole, the app's icon on the left,
+     * the sender (or a live value such as 1:23 or 85%) on the right. Sized to what the status bar leaves free.
+     */
+    private void drawCompact(Canvas c, float rr) {
+        Drawable ic;
+        String text, badge = "";
+        int tint;
+        boolean charging = live != null && live.type == Hub.CHARGING;
         if (live != null) {
-            left = live.label == null ? "" : live.label;
-            right = Hub.rightText(live);
-            sideColor = live.color;
+            ic = charging ? null : icon(live.pkg);
+            text = Hub.rightText(live);
+            tint = live.color;
         } else {
-            left = top.app;
-            right = count + " new";
-            sideColor = top.color;
+            ic = icon(top.pkg);
+            tint = top.color;
+            if (locked) text = count > 1 ? count + " new" : "New";
+            else {
+                text = top.title;
+                if (count > 1) badge = "+" + (count - 1);
+            }
         }
-        tp.setColor(lighten(sideColor));
-        dot.setColor(sideColor);
+        float h2 = rr + 6 * d, pad = 8 * d, iconS = 18 * d;
+        float minL = leftReserve + icons * 17 * d, maxR = width - rightReserve;
+
+        float left = cx - h2, right = cx + h2;
+        float iconX = cx - rr - pad - iconS;
+        boolean showIcon = (ic != null || charging) && iconX - pad >= minL;
+        if (showIcon) left = iconX - pad;
+
+        tp.setColor(lighten(tint));
+        float textX = cx + rr + pad;
+        float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
+        float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw;
+        CharSequence t = avail >= 16 * d ? TextUtils.ellipsize(text, tp, avail, TextUtils.TruncateAt.END) : "";
+        float textW = t.length() == 0 ? 0 : tp.measureText(t, 0, t.length());
+        if (textW > 0) right = textX + textW + bw + pad + 2 * d;
+
+        box.set(left, cy - h2, right, cy + h2);
+        c.drawRoundRect(box, h2, h2, pill);
+
         Paint.FontMetrics fm = tp.getFontMetrics();
-        float y = barH / 2f - (fm.ascent + fm.descent) / 2f;
-        float gap = 7 * d;
-
-        // left side: between clock + notification icons and the hole
-        float leftEnd = cx - rr - gap;
-        float leftStart = leftReserve + icons * 17 * d;
-        float dotSpace = 9 * d;
-        float availL = leftEnd - leftStart - dotSpace;
-        if (availL >= 22 * d && !left.isEmpty()) {
-            CharSequence t = TextUtils.ellipsize(left, tp, availL, TextUtils.TruncateAt.END);
-            float tw = tp.measureText(t, 0, t.length());
-            c.drawText(t, 0, t.length(), leftEnd - tw, y, tp);
-            c.drawCircle(leftEnd - tw - 5.5f * d, barH / 2f, 3 * d, dot);
-        } else if (leftEnd - leftStart >= 8 * d) {
-            c.drawCircle(leftEnd - 3.5f * d, barH / 2f, 3 * d, dot);
+        float y = cy - (fm.ascent + fm.descent) / 2f;
+        if (showIcon && ic != null) {
+            ic.setAlpha(255);
+            ic.setBounds((int) iconX, (int) (cy - iconS / 2), (int) (iconX + iconS), (int) (cy + iconS / 2));
+            ic.draw(c);
+        } else if (showIcon) {
+            c.drawText("\u26A1", iconX + (iconS - tp.measureText("\u26A1")) / 2f, y, tp);
         }
-
-        // right side: between the hole and the system icons
-        float rightStart = cx + rr + gap;
-        float availR = width - rightReserve - rightStart;
-        if (availR >= 18 * d && !right.isEmpty()) {
-            CharSequence t = TextUtils.ellipsize(right, tp, availR, TextUtils.TruncateAt.END);
-            c.drawText(t, 0, t.length(), rightStart, y, tp);
+        if (textW > 0) {
+            c.drawText(t, 0, t.length(), textX, y, tp);
+            if (bw > 0) c.drawText(badge, textX + textW + 5 * d, y, sub);
         }
+    }
+
+    private Drawable icon(String pkg) {
+        if (pkg == null) return null;
+        if (!iconCache.containsKey(pkg)) {
+            Drawable i = null;
+            // mutate: the island fades its own copy; this one must stay opaque
+            try { i = getContext().getPackageManager().getApplicationIcon(pkg).mutate(); } catch (Exception ignored) {}
+            iconCache.put(pkg, i);
+        }
+        return iconCache.get(pkg);
     }
 
     /** Side text is drawn a bit lighter so it reads on any wallpaper. */
