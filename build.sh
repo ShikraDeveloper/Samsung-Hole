@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 [ -d "$SDK" ] || { echo "Android SDK not found at $SDK (install Android Studio first)"; exit 1; }
 # newest installed platform and build-tools, unless set
+if [ -z "${API:-}" ] && [ -d "$SDK/platforms/android-35" ]; then API=35; fi
 API="${API:-$(ls "$SDK/platforms" | sed 's/android-//' | grep -E '^[0-9]+$' | sort -n | tail -1)}"
 BT="${BT:-$(ls "$SDK/build-tools" | sort -V | tail -1)}"
 echo "SDK $SDK · platform $API · build-tools $BT"
@@ -29,7 +30,7 @@ sed 's|<manifest |<manifest package="com.shikra.ring" |' AndroidManifest.xml > "
   --java "$OUT/gen" -o "$OUT/base.apk" "$OUT/res.zip"
 
 echo "› java"
-javac -Xlint:-options -source 11 -target 11 -encoding UTF-8 \
+javac -Xlint:-options -source 8 -target 8 -encoding UTF-8 \
   -bootclasspath "$JAR" -classpath "$JAR" -d "$OUT/classes" \
   $(find src "$OUT/gen" -name '*.java')
 
