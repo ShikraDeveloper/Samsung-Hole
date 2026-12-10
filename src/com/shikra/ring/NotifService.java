@@ -169,6 +169,7 @@ public class NotifService extends NotificationListenerService {
             it.text = text;
             it.color = colorFor(pkg, n, -1);
             it.postTime = sbn.getPostTime();
+            it.when = n.when > 0 ? n.when : it.postTime;
             it.content = n.contentIntent;
             if (n.actions != null) {
                 for (Notification.Action a : n.actions) {

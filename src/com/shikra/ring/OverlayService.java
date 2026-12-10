@@ -95,6 +95,7 @@ public class OverlayService extends AccessibilityService
         @Override public void onReceive(Context c, Intent i) {
             readBattery(i);
             ring.invalidate();
+            if (popupAdded) popup.tick();
         }
     };
 
@@ -290,8 +291,10 @@ public class OverlayService extends AccessibilityService
         int count = Hub.items.size();
 
         // status-bar icons to the left of the hole: one per app, plus the live activity's own icon
-        Set<String> pk = new HashSet<>();
-        for (Hub.Item i : Hub.items) pk.add(i.pkg);
+        Set<String> pk = new HashSet<>(), keys = new HashSet<>();
+        for (Hub.Item i : Hub.items) { pk.add(i.pkg); keys.add(i.key); }
+        // replies belong to the notification they answered; once it is gone, forget them
+        if (Hub.listener != null) sent.keySet().retainAll(keys);
         int icons = pk.size() + (Hub.live != null ? 1 : 0);
         icons = Math.min(icons, 4);
 

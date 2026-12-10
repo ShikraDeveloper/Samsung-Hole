@@ -10,8 +10,10 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Shared in-process state between the notification listener and the overlay. Main thread only. */
 final class Hub {
@@ -27,7 +29,8 @@ final class Hub {
     static List<Item> items = new ArrayList<>();
     static Live live;
 
-    private static long newestPost;
+    /** Message time per notification key, from the last non-empty publish; null until the first one. */
+    private static Map<String, Long> seen;
 
     static boolean charging;
     static int battery = -1;
@@ -37,6 +40,8 @@ final class Hub {
         String key, pkg, app, title, text;
         int color;
         long postTime;
+        /** The message's own time: changes for a new message, not for a silent re-post. */
+        long when;
         PendingIntent content;
         Notification.Action reply;
         List<Notification.Action> actions = new ArrayList<>();
@@ -58,11 +63,16 @@ final class Hub {
     }
 
     static void publish(List<Item> newItems, Live newLive) {
-        // by post time, not key: chat apps re-post the same key for every new message
-        long newest = 0;
-        for (Item i : newItems) newest = Math.max(newest, i.postTime);
-        boolean fresh = newest > newestPost;
-        if (fresh) newestPost = newest;
+        // fresh = a new key, or a known key with a new message time (chat apps re-use one key per chat).
+        // The first load after a start is not fresh, and an empty list (listener gone) keeps what was seen.
+        Map<String, Long> now = new HashMap<>();
+        boolean fresh = false;
+        for (Item i : newItems) {
+            now.put(i.key, i.when);
+            Long old = seen == null ? null : seen.get(i.key);
+            if (seen != null && (old == null || old != i.when)) fresh = true;
+        }
+        if (seen == null || !now.isEmpty()) seen = now;
         items = newItems;
         live = newLive;
         notifyObs(fresh);

@@ -19,7 +19,8 @@ jobs:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}
         # same key every build, or installs over the old APK fail and Android resets its permissions
         run: |
-          test -n "$KS_B64" && echo "$KS_B64" | base64 -d > shikra-ring.keystore
+          [ -n "$KS_B64" ] || { echo "KEYSTORE_B64 secret missing"; exit 1; }
+          echo "$KS_B64" | base64 -d > shikra-ring.keystore
           ./build.sh
       - uses: actions/upload-artifact@v4
         with:
