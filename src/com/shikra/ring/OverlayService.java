@@ -49,6 +49,8 @@ public class OverlayService extends AccessibilityService
     private RingView ring;
     private View tap;
     private PopupView popup;
+    private PillView pill;
+    private boolean pillAdded;
     private boolean ringAdded, tapAdded, popupAdded;
     private boolean screenOn = true, landscape;
     private float density;
@@ -74,6 +76,7 @@ public class OverlayService extends AccessibilityService
             String a = i.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 screenOn = false;
+                hidePill();
                 hidePopup();
                 ring.stopAnim();
                 Hub.main.removeCallbacks(tick);
@@ -118,6 +121,8 @@ public class OverlayService extends AccessibilityService
             togglePopup();
         });
         tap.setOnLongClickListener(v -> openTop());
+        pill = new PillView(this);
+        pill.setOnClickListener(v -> { hidePill(); togglePopup(); });
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
@@ -172,6 +177,7 @@ public class OverlayService extends AccessibilityService
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         if (ring == null) return; // not connected yet: wm is null
+        hidePill();
         hidePopup();
         layout();
         refresh(false);
@@ -197,6 +203,7 @@ public class OverlayService extends AccessibilityService
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
         stopBattery();
         if (sp != null) sp.unregisterOnSharedPreferenceChangeListener(this);
+        hidePill();
         hidePopup();
         if (ring != null) ring.stopAnim();
         removeView(ring, ringAdded); ringAdded = false;
@@ -316,11 +323,7 @@ public class OverlayService extends AccessibilityService
         }
 
         if (fresh && screenOn && sp.getBoolean(Prefs.PULSE, true)) ring.pulse();
-        if (fresh && screenOn && top != null) {
-            boolean lk = locked();
-            String r = lk ? (count > 1 ? count + " new" : "now") : top.text.replace('\n', ' ');
-            ring.peek(lk ? top.app : top.title, r, top.color);
-        }
+        if (fresh && screenOn && !landscape && top != null && !popupAdded) showPill(top);
 
         Hub.main.removeCallbacks(tick);
         if (needsTick()) Hub.main.postDelayed(tick, 1000);
@@ -331,6 +334,36 @@ public class OverlayService extends AccessibilityService
         if (!screenOn || landscape || lv == null) return false;
         if (lv.type == Hub.MEDIA) return Hub.mediaPlaying(lv.mc);
         return lv.type == Hub.CALL || lv.type == Hub.TIMER;
+    }
+
+    // ---------------- island pill ----------------
+
+    /** A new notification opens the black island out of the hole, like an iPhone; the ring hides meanwhile. */
+    private void showPill(Hub.Item it) {
+        boolean lk = locked();
+        android.graphics.drawable.Drawable icon = null;
+        try { icon = getPackageManager().getApplicationIcon(it.pkg); } catch (Exception ignored) {}
+        pill.setGeometry(screenW, cx, cy, holeR);
+        if (!pillAdded) {
+            WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            p.width = WindowManager.LayoutParams.MATCH_PARENT;
+            p.height = pill.windowHeight();
+            p.gravity = Gravity.TOP | Gravity.START;
+            pillAdded = addView(pill, p);
+            if (!pillAdded) return;
+        }
+        ring.setAlpha(0f);
+        pill.show(icon, it.app, lk ? it.app : it.title,
+                lk ? (Hub.items.size() > 1 ? Hub.items.size() + " new messages" : "New message") : it.text,
+                this::hidePill);
+    }
+
+    private void hidePill() {
+        if (pill != null) pill.cancel();
+        if (ring != null) ring.setAlpha(1f);
+        if (!pillAdded) return;
+        removeView(pill, true);
+        pillAdded = false;
     }
 
     // ---------------- popup ----------------

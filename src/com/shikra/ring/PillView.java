@@ -1,0 +1,160 @@
+package com.shikra.ring;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+
+/**
+ * iPhone-style island for a new notification: a black capsule grows out of the camera hole,
+ * shows icon, app, sender and message for a few seconds, then shrinks back into the hole.
+ */
+final class PillView extends View {
+
+    private static final long HOLD_MS = 4000;
+
+    private final float d;
+    private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint appP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint titleP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint textP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF start = new RectF(), full = new RectF(), cur = new RectF();
+    private float cx, cy, holeR;
+
+    private Drawable icon;
+    private String app = "", title = "", text = "";
+    private float t; // 0 = inside the hole, 1 = fully open
+    private ValueAnimator anim;
+    private Runnable onGone;
+    private final Runnable collapse = this::collapse;
+
+    PillView(Context c) {
+        super(c);
+        d = getResources().getDisplayMetrics().density;
+        bg.setColor(0xFF000000);
+        appP.setTextSize(sp(12));
+        appP.setColor(0xFF9AA3AE);
+        titleP.setTextSize(sp(15));
+        titleP.setColor(0xFFFFFFFF);
+        titleP.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        textP.setTextSize(sp(13.5f));
+        textP.setColor(0xFFC9D2DB);
+    }
+
+    private float sp(float v) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics());
+    }
+
+    /** Hole position in screen px; the window starts at the screen's top-left. */
+    void setGeometry(int screenW, float cx, float cy, float holeR) {
+        this.cx = cx;
+        this.cy = cy;
+        this.holeR = holeR;
+        float r = holeR + 3 * d;
+        start.set(cx - r, cy - r, cx + r, cy + r);
+        float pad = holeR + 8 * d;
+        full.set(10 * d, Math.max(2 * d, cy - pad), screenW - 10 * d, cy + pad + 50 * d);
+    }
+
+    /** Window height that fits the open pill. */
+    int windowHeight() { return (int) (full.bottom + 6 * d); }
+
+    /** Opens (or, if already open, refreshes the text and restarts the timer). */
+    void show(Drawable icon, String app, String title, String text, Runnable onGone) {
+        this.icon = icon;
+        this.app = app == null ? "" : app;
+        this.title = title == null ? "" : title;
+        this.text = text == null ? "" : text.replace('\n', ' ');
+        this.onGone = onGone;
+        removeCallbacks(collapse);
+        if (t < 1f) animateTo(1f, 480, new OvershootInterpolator(1.1f), null);
+        postDelayed(collapse, HOLD_MS);
+        invalidate();
+    }
+
+    void collapse() {
+        removeCallbacks(collapse);
+        animateTo(0f, 300, new AccelerateInterpolator(1.4f), () -> { if (onGone != null) onGone.run(); });
+    }
+
+    /** Stops at once with no animation, e.g. when the screen turns off. */
+    void cancel() {
+        removeCallbacks(collapse);
+        if (anim != null) { anim.removeAllListeners(); anim.cancel(); anim = null; }
+        t = 0f;
+    }
+
+    private void animateTo(float to, long ms, android.animation.TimeInterpolator in, Runnable end) {
+        if (anim != null) { anim.removeAllListeners(); anim.cancel(); }
+        anim = ValueAnimator.ofFloat(t, to);
+        anim.setDuration(ms);
+        anim.setInterpolator(in);
+        anim.addUpdateListener(a -> { t = (float) a.getAnimatedValue(); invalidate(); });
+        if (end != null) anim.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) { end.run(); }
+        });
+        anim.start();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (t <= 0f) return;
+        cur.set(lerp(start.left, full.left), lerp(start.top, full.top),
+                lerp(start.right, full.right), lerp(start.bottom, full.bottom));
+        float radius = Math.min(cur.height() / 2f, 30 * d);
+        c.drawRoundRect(cur, radius, radius, bg);
+
+        // content fades in over the last part of the opening, and out first when closing
+        float a = Math.max(0f, Math.min(1f, (t - 0.55f) / 0.45f));
+        if (a <= 0f) return;
+        int alpha = (int) (255 * a);
+        c.save();
+        c.clipRect(cur);
+
+        // top row, beside the hole: icon + app name on the left, "now" on the right
+        float left = full.left + 16 * d;
+        float iconS = 22 * d;
+        if (icon != null) {
+            icon.setBounds((int) left, (int) (cy - iconS / 2), (int) (left + iconS), (int) (cy + iconS / 2));
+            icon.setAlpha(alpha);
+            icon.draw(c);
+        }
+        appP.setAlpha(alpha);
+        float appX = left + iconS + 8 * d;
+        float appMax = cx - holeR - 10 * d - appX;
+        if (appMax > 20 * d) drawLine(c, app, appP, appX, cy, appMax);
+        String now = "now";
+        float nowW = appP.measureText(now);
+        drawLine(c, now, appP, full.right - 18 * d - nowW, cy, nowW);
+
+        // below the hole: sender and message
+        float maxW = full.width() - 32 * d;
+        float y1 = cy + holeR + 8 * d + 10 * d;
+        titleP.setAlpha(alpha);
+        drawLine(c, title, titleP, left, y1, maxW);
+        textP.setAlpha((int) (alpha * 0.92f));
+        drawLine(c, text, textP, left, y1 + 21 * d, maxW);
+        c.restore();
+    }
+
+    /** One line of text, vertically centred on y, cut with "…" to maxW. */
+    private static void drawLine(Canvas c, String s, TextPaint p, float x, float y, float maxW) {
+        if (s.isEmpty()) return;
+        CharSequence e = TextUtils.ellipsize(s, p, maxW, TextUtils.TruncateAt.END);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText(e, 0, e.length(), x, y - (fm.ascent + fm.descent) / 2f, p);
+    }
+
+    private float lerp(float a, float b) { return a + (b - a) * t; }
+}

@@ -34,11 +34,6 @@ final class RingView extends View {
     private boolean sides = true;
     private float leftReserve, rightReserve, extra;
 
-    // a new notification's sender and text beside the hole for a few seconds
-    private String peekL, peekR;
-    private int peekColor;
-    private final Runnable endPeek = () -> { peekL = null; invalidate(); };
-
     private float glowAlpha = 0.55f;
     private ValueAnimator anim;
 
@@ -94,15 +89,6 @@ final class RingView extends View {
         anim.start();
     }
 
-    void peek(String left, String right, int color) {
-        peekL = left == null ? "" : left;
-        peekR = right == null ? "" : right;
-        peekColor = color;
-        removeCallbacks(endPeek);
-        postDelayed(endPeek, 3500);
-        invalidate();
-    }
-
     void stopAnim() {
         if (anim != null) { anim.cancel(); anim = null; }
         glowAlpha = 0.55f;
@@ -142,11 +128,7 @@ final class RingView extends View {
 
         String left, right;
         int sideColor;
-        if (peekL != null) {
-            left = peekL;
-            right = peekR;
-            sideColor = peekColor;
-        } else if (live != null) {
+        if (live != null) {
             left = live.label == null ? "" : live.label;
             right = Hub.rightText(live);
             sideColor = live.color;
