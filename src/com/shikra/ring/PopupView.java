@@ -39,7 +39,7 @@ final class PopupView extends LinearLayout {
         setOrientation(VERTICAL);
         int p = dp(16);
         setPadding(p, p, p, p);
-        setBackground(round(0xF20C0E12, 26, 0xFF262C35));
+        setBackground(round(0xFF0C0E12, 26, 0xFF262C35));
         setElevation(dp(10));
     }
 
