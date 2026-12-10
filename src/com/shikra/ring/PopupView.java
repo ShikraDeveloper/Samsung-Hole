@@ -1,0 +1,329 @@
+package com.shikra.ring;
+
+import android.app.Notification;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.session.MediaController;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** The card that drops from the hole when the ring is tapped. Built in code: no layouts, no libraries. */
+final class PopupView extends LinearLayout {
+
+    private final OverlayService svc;
+    private final float d;
+    private String boundKey;
+    private int boundCount = -1;
+    private TextView valueView;
+    private ProgressBar bar;
+    private TextView playBtn;
+
+    PopupView(OverlayService svc) {
+        super(svc);
+        this.svc = svc;
+        d = getResources().getDisplayMetrics().density;
+        setOrientation(VERTICAL);
+        int p = dp(16);
+        setPadding(p, p, p, p);
+        setBackground(round(0xF20C0E12, 26, 0xFF262C35));
+        setElevation(dp(10));
+    }
+
+    private int dp(float v) { return Math.round(v * d); }
+
+    private GradientDrawable round(int color, float radiusDp, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radiusDp * d);
+        if (stroke != 0) g.setStroke(Math.max(1, dp(1)), stroke);
+        return g;
+    }
+
+    private TextView tv(CharSequence s, float sp, int color, boolean bold) {
+        TextView t = new TextView(getContext());
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    private TextView button(String label, int bg, int fg) {
+        TextView b = tv(label, 13, fg, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(round(bg, 20, 0));
+        b.setMinHeight(dp(42));
+        b.setPadding(dp(14), 0, dp(14), 0);
+        return b;
+    }
+
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setOrientation(HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        return r;
+    }
+
+    private static LayoutParams wrap() { return new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT); }
+
+    private LayoutParams weight(int leftMarginDp) {
+        LayoutParams lp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = dp(leftMarginDp);
+        return lp;
+    }
+
+    private LayoutParams top(int dpMargin) {
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(dpMargin);
+        return lp;
+    }
+
+    /** Header: colour chip, app name, close button. */
+    private void header(int color, String app, String sub) {
+        LinearLayout h = row();
+        View chip = new View(getContext());
+        chip.setBackground(round(color, 6, 0));
+        h.addView(chip, new LayoutParams(dp(18), dp(18)));
+        TextView name = tv(app, 12, 0xFFC9D2DB, true);
+        LayoutParams nl = wrap();
+        nl.leftMargin = dp(8);
+        h.addView(name, nl);
+        h.addView(tv("  ·  " + sub, 12, 0xFF9AA3AE, false), new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = tv("✕", 14, 0xFFC9D2DB, false);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(round(0xFF23272E, 16, 0));
+        close.setContentDescription("Close");
+        close.setOnClickListener(v -> svc.hidePopup());
+        h.addView(close, new LayoutParams(dp(32), dp(32)));
+        addView(h, top(0));
+    }
+
+    /** Rebuilds only when what it shows changed, so typing a reply is never interrupted. */
+    void bind(boolean force) {
+        Hub.Item it = Hub.top();
+        Hub.Live lv = Hub.currentLive();
+        String key = it != null ? "n:" + it.key : (lv != null ? "l:" + lv.type + ":" + lv.key + ":" + lv.label : null);
+        if (!force && key != null && key.equals(boundKey) && boundCount == Hub.items.size()) {
+            tick();
+            return;
+        }
+        boundKey = key;
+        boundCount = Hub.items.size();
+        removeAllViews();
+        valueView = null;
+        bar = null;
+        playBtn = null;
+        if (it != null) bindItem(it);
+        else if (lv != null) bindLive(lv);
+    }
+
+    private void bindItem(Hub.Item it) {
+        header(it.color, it.app, Hub.items.size() > 1 ? Hub.items.size() + " new" : "now");
+
+        LinearLayout who = row();
+        TextView av = tv(it.title.isEmpty() ? "?" : it.title.substring(0, 1).toUpperCase(), 15, 0xFF06080B, true);
+        av.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(it.color);
+        av.setBackground(circle);
+        who.addView(av, new LayoutParams(dp(38), dp(38)));
+        TextView t = tv(it.title, 15, 0xFFF1F3F5, true);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        who.addView(t, weight(10));
+        addView(who, top(12));
+
+        final LinearLayout chat = new LinearLayout(getContext());
+        chat.setOrientation(VERTICAL);
+        addBubble(chat, it.text, false);
+        List<String> mine = svc.sent.get(it.key);
+        if (mine != null) for (String s : mine) addBubble(chat, s, true);
+        addView(chat, top(10));
+
+        if (it.reply != null) {
+            LinearLayout r = row();
+            final EditText in = new EditText(getContext());
+            in.setHint("Reply…");
+            in.setHintTextColor(0xFF7D8590);
+            in.setTextColor(0xFFF1F3F5);
+            in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            in.setSingleLine(true);
+            in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            in.setImeOptions(EditorInfo.IME_ACTION_SEND);
+            in.setBackground(round(0xFF161A20, 20, 0xFF2E3540));
+            in.setPadding(dp(14), dp(8), dp(14), dp(8));
+            r.addView(in, new LayoutParams(0, dp(42), 1f));
+            TextView send = button("Send", it.color, 0xFF06080B);
+            LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(42));
+            sl.leftMargin = dp(8);
+            r.addView(send, sl);
+            Runnable doSend = () -> {
+                String s = in.getText().toString().trim();
+                if (s.isEmpty()) return;
+                if (svc.reply(it, s)) {
+                    addBubble(chat, s, true);
+                    in.setText("");
+                } else {
+                    in.setError("Could not send");
+                }
+            };
+            send.setOnClickListener(v -> doSend.run());
+            in.setOnEditorActionListener((v, actionId, e) -> {
+                if (actionId == EditorInfo.IME_ACTION_SEND) { doSend.run(); return true; }
+                return false;
+            });
+            addView(r, top(12));
+        }
+
+        LinearLayout acts = row();
+        int n = 0;
+        for (Notification.Action a : it.actions) {
+            if (n == 2 || a.title == null) break;
+            TextView b = button(a.title.toString(), 0xFF2E3136, 0xFFF1F3F5);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setOnClickListener(v -> { svc.runAction(a); svc.hidePopup(); });
+            acts.addView(b, weight(n == 0 ? 0 : 8));
+            n++;
+        }
+        TextView dismiss = button("Dismiss", 0xFF2E3136, 0xFFF1F3F5);
+        dismiss.setOnClickListener(v -> { svc.dismiss(it); svc.hidePopup(); });
+        acts.addView(dismiss, weight(n == 0 ? 0 : 8));
+        addView(acts, top(10));
+
+        TextView open = tv("Open in " + it.app, 12, 0xFF8A9199, false);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(0, dp(10), 0, dp(2));
+        open.setOnClickListener(v -> svc.open(it.content, it.pkg));
+        addView(open, top(4));
+    }
+
+    private void addBubble(LinearLayout chat, String text, boolean mine) {
+        if (text == null || text.isEmpty()) return;
+        TextView b = tv(mine ? text + "  ✓✓" : text, 14, 0xFFE8EAED, false);
+        b.setMaxLines(mine ? 3 : 6);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(mine ? 0xFF1E4D36 : 0xFF1F242C);
+        float r = 14 * d, s = 4 * d;
+        g.setCornerRadii(mine ? new float[]{r, r, s, s, r, r, r, r} : new float[]{s, s, r, r, r, r, r, r});
+        b.setBackground(g);
+        LayoutParams lp = wrap();
+        lp.gravity = mine ? Gravity.END : Gravity.START;
+        lp.topMargin = dp(6);
+        chat.addView(b, lp);
+    }
+
+    private void bindLive(Hub.Live lv) {
+        header(lv.color, lv.app != null ? lv.app : Hub.kindLabel(lv), Hub.kindLabel(lv));
+
+        LinearLayout main = row();
+        TextView label = tv(lv.label == null ? "" : lv.label, 17, 0xFFF1F3F5, true);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        main.addView(label, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        valueView = tv(Hub.rightText(lv), 22, lv.color, true);
+        valueView.setFontFeatureSettings("tnum");
+        LayoutParams vl = wrap();
+        vl.leftMargin = dp(10);
+        main.addView(valueView, vl);
+        addView(main, top(12));
+
+        if (lv.type == Hub.MEDIA || lv.type == Hub.PROGRESS || lv.type == Hub.CHARGING) {
+            bar = new ProgressBar(getContext(), null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(1000);
+            bar.setProgressTintList(ColorStateList.valueOf(lv.type == Hub.MEDIA ? 0xFFF1F3F5 : lv.color));
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF2E3136));
+            addView(bar, top(10));
+        }
+
+        LinearLayout acts = row();
+        if (lv.type == Hub.MEDIA && lv.mc != null) {
+            final MediaController.TransportControls tc = lv.mc.getTransportControls();
+            TextView prev = button("⏮", 0xFF2E3136, 0xFFF1F3F5);
+            prev.setContentDescription("Previous");
+            prev.setOnClickListener(v -> tc.skipToPrevious());
+            playBtn = button(Hub.mediaPlaying(lv.mc) ? "Pause" : "Play", 0xFFF1F3F5, 0xFF06080B);
+            playBtn.setOnClickListener(v -> {
+                if (Hub.mediaPlaying(lv.mc)) tc.pause(); else tc.play();
+            });
+            TextView next = button("⏭", 0xFF2E3136, 0xFFF1F3F5);
+            next.setContentDescription("Next");
+            next.setOnClickListener(v -> tc.skipToNext());
+            acts.addView(prev, weight(0));
+            acts.addView(playBtn, weight(8));
+            acts.addView(next, weight(8));
+        } else {
+            int n = 0;
+            for (Notification.Action a : lv.actions) {
+                if (n == 2 || a.title == null) break;
+                boolean danger = a.title.toString().toLowerCase().matches(".*(end|hang|decline|cancel|stop).*");
+                TextView b = button(a.title.toString(), danger ? 0xFFEF4444 : 0xFF2E3136, 0xFFFFFFFF);
+                b.setSingleLine(true);
+                b.setEllipsize(TextUtils.TruncateAt.END);
+                b.setOnClickListener(v -> svc.runAction(a));
+                acts.addView(b, weight(n == 0 ? 0 : 8));
+                n++;
+            }
+        }
+        if (lv.type != Hub.CHARGING) {
+            TextView open = button("Open", 0xFF2E3136, 0xFFF1F3F5);
+            open.setOnClickListener(v -> svc.open(lv.content, lv.pkg));
+            acts.addView(open, weight(acts.getChildCount() == 0 ? 0 : 8));
+        }
+        if (acts.getChildCount() > 0) addView(acts, top(14));
+        tick();
+    }
+
+    /** Called once a second while a call, timer or song is running and the card is open. */
+    void tick() {
+        Hub.Live lv = Hub.currentLive();
+        if (lv == null) return;
+        if (valueView != null) valueView.setText(Hub.rightText(lv));
+        if (bar != null) {
+            float p = Hub.ringProgress(lv);
+            bar.setProgress(p < 0 ? 0 : Math.round(p * 1000));
+        }
+        if (playBtn != null) playBtn.setText(Hub.mediaPlaying(lv.mc) ? "Pause" : "Play");
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getAction() == MotionEvent.ACTION_OUTSIDE) {
+            hideKeyboard();
+            svc.hidePopup();
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_UP) { hideKeyboard(); svc.hidePopup(); }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        if (imm != null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
+    }
+}

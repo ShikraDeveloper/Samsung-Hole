@@ -1,0 +1,168 @@
+package com.shikra.ring;
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Shared in-process state between the notification listener and the overlay. Main thread only. */
+final class Hub {
+    private Hub() {}
+
+    interface Obs { void onHubChanged(boolean freshNotification); }
+
+    static final Handler main = new Handler(Looper.getMainLooper());
+
+    static NotifService listener;
+    static Obs observer;
+
+    static List<Item> items = new ArrayList<>();
+    static Live live;
+
+    static boolean charging;
+    static int battery = -1;
+
+    /** A normal notification that should light the ring. */
+    static final class Item {
+        String key, pkg, app, title, text;
+        int color;
+        long postTime;
+        PendingIntent content;
+        Notification.Action reply;
+        List<Notification.Action> actions = new ArrayList<>();
+    }
+
+    static final int CHARGING = 0, PROGRESS = 1, TIMER = 2, MEDIA = 3, CALL = 4;
+
+    /** An ongoing thing shown beside the hole. */
+    static final class Live {
+        int type;
+        String key, pkg, app, label;
+        int color;
+        long when;
+        boolean chrono, countDown;
+        float progress = -1f;
+        MediaController mc;
+        PendingIntent content;
+        List<Notification.Action> actions = new ArrayList<>();
+    }
+
+    static void publish(List<Item> newItems, Live newLive) {
+        Set<String> old = new HashSet<>();
+        for (Item i : items) old.add(i.key);
+        boolean fresh = false;
+        for (Item i : newItems) if (!old.contains(i.key)) { fresh = true; break; }
+        items = newItems;
+        live = newLive;
+        notifyObs(fresh);
+    }
+
+    static void notifyObs(boolean fresh) {
+        if (observer != null) observer.onHubChanged(fresh);
+    }
+
+    /** The live activity to show: a real one, else charging. */
+    static Live currentLive() {
+        if (live != null) return live;
+        if (charging && battery >= 0) {
+            Live c = new Live();
+            c.type = CHARGING;
+            c.label = "Charging";
+            c.color = 0xFF4ADE80;
+            c.progress = battery / 100f;
+            return c;
+        }
+        return null;
+    }
+
+    static Item top() {
+        return items.isEmpty() ? null : items.get(items.size() - 1);
+    }
+
+    // ---- formatting ----
+
+    static String mmss(long ms) {
+        long s = Math.max(0, ms / 1000);
+        if (s >= 3600) return String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    static long mediaPos(MediaController mc) {
+        if (mc == null) return -1;
+        PlaybackState ps = mc.getPlaybackState();
+        if (ps == null) return -1;
+        long pos = ps.getPosition();
+        if (ps.getState() == PlaybackState.STATE_PLAYING) {
+            pos += (long) ((SystemClock.elapsedRealtime() - ps.getLastPositionUpdateTime()) * ps.getPlaybackSpeed());
+        }
+        return Math.max(0, pos);
+    }
+
+    static long mediaDur(MediaController mc) {
+        if (mc == null) return -1;
+        MediaMetadata md = mc.getMetadata();
+        return md == null ? -1 : md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+    }
+
+    static boolean mediaPlaying(MediaController mc) {
+        if (mc == null) return false;
+        PlaybackState ps = mc.getPlaybackState();
+        return ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+    }
+
+    /** Text on the right of the hole for a live activity. */
+    static String rightText(Live lv) {
+        long now = System.currentTimeMillis();
+        switch (lv.type) {
+            case CALL:
+                return lv.chrono ? mmss(now - lv.when) : "";
+            case TIMER:
+                return lv.countDown ? mmss(lv.when - now) : mmss(now - lv.when);
+            case MEDIA: {
+                long p = mediaPos(lv.mc);
+                return p < 0 ? "" : mmss(p);
+            }
+            case PROGRESS:
+                return Math.round(lv.progress * 100) + "%";
+            case CHARGING:
+                return battery + "%";
+            default:
+                return "";
+        }
+    }
+
+    /** 0..1 for the ring arc, or -1 for a full ring. */
+    static float ringProgress(Live lv) {
+        switch (lv.type) {
+            case MEDIA: {
+                long d = mediaDur(lv.mc), p = mediaPos(lv.mc);
+                return (d > 0 && p >= 0) ? Math.min(1f, p / (float) d) : -1f;
+            }
+            case PROGRESS:
+            case CHARGING:
+                return lv.progress;
+            default:
+                return -1f;
+        }
+    }
+
+    static String kindLabel(Live lv) {
+        switch (lv.type) {
+            case CALL: return "On a call";
+            case MEDIA: return "Now playing";
+            case TIMER: return lv.countDown ? "Timer" : "Running";
+            case PROGRESS: return "In progress";
+            default: return "Charging";
+        }
+    }
+}

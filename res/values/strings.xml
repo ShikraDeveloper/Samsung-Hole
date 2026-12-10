@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Shikra Ring</string>
+    <string name="a11y_desc">Draws the Shikra Ring around the camera hole and shows live activities beside it. It does not read or collect anything on your screen.</string>
+</resources>

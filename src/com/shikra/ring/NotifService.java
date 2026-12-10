@@ -1,0 +1,204 @@
+package com.shikra.ring;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.RemoteInput;
+import android.content.pm.PackageManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.os.Bundle;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Reads notifications (only while the system has it bound) and publishes them to Hub. */
+public class NotifService extends NotificationListenerService {
+
+    private final Runnable rebuild = this::rebuild;
+    private final Map<String, String> labels = new HashMap<>();
+
+    @Override
+    public void onListenerConnected() {
+        Hub.listener = this;
+        schedule();
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        if (Hub.listener == this) Hub.listener = null;
+        Hub.main.removeCallbacks(rebuild);
+        Hub.publish(new ArrayList<>(), null);
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) { schedule(); }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) { schedule(); }
+
+    /** Coalesce bursts of updates (media/progress apps post often). */
+    private void schedule() {
+        Hub.main.removeCallbacks(rebuild);
+        Hub.main.postDelayed(rebuild, 250);
+    }
+
+    void dismiss(String key) {
+        try { cancelNotification(key); } catch (Exception ignored) {}
+    }
+
+    @SuppressWarnings("deprecation")
+    private void rebuild() {
+        StatusBarNotification[] arr;
+        try { arr = getActiveNotifications(); } catch (Exception e) { return; }
+        if (arr == null) arr = new StatusBarNotification[0];
+
+        RankingMap rankings = null;
+        try { rankings = getCurrentRanking(); } catch (Exception ignored) {}
+        Ranking ranking = new Ranking();
+
+        List<Hub.Item> items = new ArrayList<>();
+        Hub.Live best = null;
+
+        for (StatusBarNotification sbn : arr) {
+            String pkg = sbn.getPackageName();
+            if ("android".equals(pkg) || "com.android.systemui".equals(pkg)) continue;
+            Notification n = sbn.getNotification();
+            if (n == null) continue;
+            Bundle ex = n.extras;
+            boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0 || !sbn.isClearable();
+            CharSequence titleCs = ex.getCharSequence(Notification.EXTRA_TITLE);
+            String title = titleCs == null ? "" : titleCs.toString();
+
+            // ---- live activities ----
+            Hub.Live lv = null;
+            Object tok = ex.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+            if (tok instanceof MediaSession.Token) {
+                try {
+                    MediaController mc = new MediaController(this, (MediaSession.Token) tok);
+                    if (Hub.mediaPlaying(mc)) {
+                        lv = new Hub.Live();
+                        lv.type = Hub.MEDIA;
+                        lv.mc = mc;
+                        MediaMetadata md = mc.getMetadata();
+                        String t = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
+                        lv.label = (t == null || t.isEmpty()) ? title : t;
+                    }
+                } catch (Exception ignored) {}
+                if (lv == null) continue; // paused media: not a light
+            } else if (Notification.CATEGORY_CALL.equals(n.category) && ongoing) {
+                lv = new Hub.Live();
+                lv.type = Hub.CALL;
+                lv.label = title;
+                lv.chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.when > 0;
+                lv.when = n.when;
+            } else if (ongoing && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) {
+                lv = new Hub.Live();
+                lv.type = Hub.TIMER;
+                lv.label = title;
+                lv.chrono = true;
+                lv.countDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
+                lv.when = n.when;
+            } else if (ongoing && ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+                    && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) {
+                lv = new Hub.Live();
+                lv.type = Hub.PROGRESS;
+                lv.label = title.isEmpty() ? label(pkg) : title;
+                lv.progress = Math.min(1f, ex.getInt(Notification.EXTRA_PROGRESS, 0)
+                        / (float) ex.getInt(Notification.EXTRA_PROGRESS_MAX, 1));
+            }
+
+            if (lv != null) {
+                lv.key = sbn.getKey();
+                lv.pkg = pkg;
+                lv.app = label(pkg);
+                lv.color = colorFor(pkg, n, lv.type);
+                lv.content = n.contentIntent;
+                if (n.actions != null) Collections.addAll(lv.actions, n.actions);
+                if (best == null || lv.type > best.type) best = lv;
+                continue;
+            }
+
+            // ---- normal notifications ----
+            if (ongoing) continue;
+            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+            if (rankings != null && rankings.getRanking(sbn.getKey(), ranking)
+                    && ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) continue;
+
+            CharSequence txt = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            if (txt == null) txt = ex.getCharSequence(Notification.EXTRA_TEXT);
+            String text = txt == null ? "" : txt.toString();
+            if (title.isEmpty() && text.isEmpty()) continue;
+
+            Hub.Item it = new Hub.Item();
+            it.key = sbn.getKey();
+            it.pkg = pkg;
+            it.app = label(pkg);
+            it.title = title.isEmpty() ? it.app : title;
+            it.text = text;
+            it.color = colorFor(pkg, n, -1);
+            it.postTime = sbn.getPostTime();
+            it.content = n.contentIntent;
+            if (n.actions != null) {
+                for (Notification.Action a : n.actions) {
+                    RemoteInput[] ri = a.getRemoteInputs();
+                    boolean isReply = false;
+                    if (ri != null) for (RemoteInput r : ri) if (r.getAllowFreeFormInput()) isReply = true;
+                    if (isReply && it.reply == null) it.reply = a;
+                    else if (!isReply) it.actions.add(a);
+                }
+            }
+            items.add(it);
+        }
+
+        Collections.sort(items, (a, b) -> Long.compare(a.postTime, b.postTime));
+        Hub.publish(items, best);
+    }
+
+    private String label(String pkg) {
+        String l = labels.get(pkg);
+        if (l != null) return l;
+        try {
+            PackageManager pm = getPackageManager();
+            l = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) {
+            l = pkg;
+        }
+        labels.put(pkg, l);
+        return l;
+    }
+
+    static int colorFor(String pkg, Notification n, int liveType) {
+        switch (pkg) {
+            case "com.whatsapp":
+            case "com.whatsapp.w4b": return 0xFF25D366;
+            case "org.telegram.messenger":
+            case "org.telegram.messenger.web":
+            case "org.thunderdog.challegram": return 0xFF2AABEE;
+            case "com.google.android.gm": return 0xFFEA4335;
+            case "com.instagram.android": return 0xFFE1306C;
+            case "com.facebook.orca": return 0xFF0084FF;
+            case "com.google.android.apps.messaging":
+            case "com.samsung.android.messaging": return 0xFF3B82F6;
+            case "com.samsung.android.dialer":
+            case "com.google.android.dialer": return liveType == Hub.CALL ? 0xFF4ADE80 : 0xFFF59E0B;
+            case "io.heckel.ntfy": return 0xFFEA4B71;
+            default: break;
+        }
+        if (liveType == Hub.CALL) return 0xFF4ADE80;
+        if (liveType == Hub.MEDIA) return 0xFFF0A36F;
+        if (liveType == Hub.TIMER) return 0xFFFB923C;
+        int c = n.color;
+        if (c != 0 && c != Notification.COLOR_DEFAULT) {
+            int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+            int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
+            if (max - min > 40 && max > 70) return c | 0xFF000000; // skip greys/black
+        }
+        return 0xFF4FC3F7;
+    }
+}
