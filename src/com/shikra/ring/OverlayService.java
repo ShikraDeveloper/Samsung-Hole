@@ -2,6 +2,7 @@ package com.shikra.ring;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.ActivityOptions;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
@@ -20,11 +21,13 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.animation.PathInterpolator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -73,9 +76,9 @@ public class OverlayService extends AccessibilityService
                 hidePopup();
                 ring.stopAnim();
                 Hub.main.removeCallbacks(tick);
-            } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
+            } else if (Intent.ACTION_SCREEN_ON.equals(a) || Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
-                refresh(false);
+                refresh(false); // unlocking rebinds an open card with the hidden text
             } else if (Intent.ACTION_POWER_CONNECTED.equals(a)) {
                 Hub.charging = true;
                 startBattery();
@@ -102,15 +105,21 @@ public class OverlayService extends AccessibilityService
         wm = getSystemService(WindowManager.class);
         sp = Prefs.get(this);
         sp.registerOnSharedPreferenceChangeListener(this);
+        sp.edit().putBoolean(Prefs.WANTED, true).apply();
 
         ring = new RingView(this);
         tap = new View(this);
         tap.setContentDescription("Shikra Ring");
-        tap.setOnClickListener(v -> togglePopup());
+        tap.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            togglePopup();
+        });
+        tap.setOnLongClickListener(v -> openTop());
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_USER_PRESENT);
         f.addAction(Intent.ACTION_POWER_CONNECTED);
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         register(screenRx, f);
@@ -167,6 +176,8 @@ public class OverlayService extends AccessibilityService
 
     @Override
     public boolean onUnbind(Intent intent) {
+        // a running service is unbound when the user turns it off; Android's boot-time drop never binds it
+        if (sp != null) sp.edit().putBoolean(Prefs.WANTED, false).apply();
         cleanup();
         return super.onUnbind(intent);
     }
@@ -300,6 +311,11 @@ public class OverlayService extends AccessibilityService
         }
 
         if (fresh && screenOn && sp.getBoolean(Prefs.PULSE, true)) ring.pulse();
+        if (fresh && screenOn && top != null) {
+            boolean lk = locked();
+            String r = lk ? (count > 1 ? count + " new" : "now") : top.text.replace('\n', ' ');
+            ring.peek(lk ? top.app : top.title, r, top.color);
+        }
 
         Hub.main.removeCallbacks(tick);
         if (needsTick()) Hub.main.postDelayed(tick, 1000);
@@ -329,9 +345,35 @@ public class OverlayService extends AccessibilityService
         p.y = barH + (int) (6 * density);
         p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
-        p.windowAnimations = android.R.style.Animation_Dialog;
+        p.windowAnimations = 0;
         popupAdded = addView(popup, p);
-        if (popupAdded && needsTick()) popup.tick();
+        if (!popupAdded) return;
+        // grow out of the camera hole: pivot at the hole's x, on the card's top edge
+        popup.setPivotX(cx - (screenW - p.width) / 2f);
+        popup.setPivotY(0);
+        popup.setScaleX(0.2f);
+        popup.setScaleY(0.2f);
+        popup.setAlpha(0f);
+        popup.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280)
+                .setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.25f, 1f)).start();
+        if (needsTick()) popup.tick();
+    }
+
+    /** Long-press opens the app straight away, like a tap on the Dynamic Island. */
+    private boolean openTop() {
+        Hub.Item it = Hub.top();
+        Hub.Live lv = Hub.currentLive();
+        if (it != null) open(it.content, it.pkg);
+        else if (lv != null && lv.type != Hub.CHARGING) open(lv.content, lv.pkg);
+        else return false;
+        tap.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        return true;
+    }
+
+    /** Message text, replies and actions stay hidden until the phone is unlocked. */
+    boolean locked() {
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        return km != null && km.isKeyguardLocked();
     }
 
     void hidePopup() {

@@ -31,6 +31,7 @@ final class PopupView extends LinearLayout {
     private TextView valueView;
     private ProgressBar bar;
     private TextView playBtn;
+    private boolean locked;
 
     PopupView(OverlayService svc) {
         super(svc);
@@ -116,8 +117,9 @@ final class PopupView extends LinearLayout {
     void bind(boolean force) {
         Hub.Item it = Hub.top();
         Hub.Live lv = Hub.currentLive();
-        String key = it != null ? "n:" + it.key : (lv != null ? "l:" + lv.type + ":" + lv.key + ":" + lv.label : null);
-        if (!force && key != null && key.equals(boundKey) && boundCount == Hub.items.size()) {
+        locked = svc.locked();
+        String key = (locked ? "L" : "") + (it != null ? "n:" + it.key : (lv != null ? "l:" + lv.type + ":" + lv.key + ":" + lv.label : ""));
+        if (!force && key.equals(boundKey) && boundCount == Hub.items.size()) {
             tick();
             return;
         }
@@ -150,12 +152,12 @@ final class PopupView extends LinearLayout {
 
         final LinearLayout chat = new LinearLayout(getContext());
         chat.setOrientation(VERTICAL);
-        addBubble(chat, it.text, false);
-        List<String> mine = svc.sent.get(it.key);
+        addBubble(chat, locked ? "Unlock to read" : it.text, false);
+        List<String> mine = locked ? null : svc.sent.get(it.key);
         if (mine != null) for (String s : mine) addBubble(chat, s, true);
         addView(chat, top(10));
 
-        if (it.reply != null) {
+        if (it.reply != null && !locked) {
             LinearLayout r = row();
             final EditText in = new EditText(getContext());
             in.setHint("Reply…");
@@ -193,7 +195,7 @@ final class PopupView extends LinearLayout {
         LinearLayout acts = row();
         int n = 0;
         for (Notification.Action a : it.actions) {
-            if (n == 2 || a.title == null) break;
+            if (locked || n == 2 || a.title == null) break;
             TextView b = button(a.title.toString(), 0xFF2E3136, 0xFFF1F3F5);
             b.setSingleLine(true);
             b.setEllipsize(TextUtils.TruncateAt.END);

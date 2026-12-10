@@ -3,11 +3,15 @@ package com.shikra.ring;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.RemoteInput;
+import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.pm.PackageManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Log;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
@@ -21,18 +25,22 @@ import java.util.Map;
 public class NotifService extends NotificationListenerService {
 
     private final Runnable rebuild = this::rebuild;
+    private final Runnable heal = this::healA11y;
     private final Map<String, String> labels = new HashMap<>();
 
     @Override
     public void onListenerConnected() {
         Hub.listener = this;
         schedule();
+        // the listener is rebound after every boot; check once, after AppOps has settled
+        Hub.main.postDelayed(heal, 10_000);
     }
 
     @Override
     public void onListenerDisconnected() {
         if (Hub.listener == this) Hub.listener = null;
         Hub.main.removeCallbacks(rebuild);
+        Hub.main.removeCallbacks(heal);
         Hub.publish(new ArrayList<>(), null);
     }
 
@@ -46,6 +54,24 @@ public class NotifService extends NotificationListenerService {
     private void schedule() {
         Hub.main.removeCallbacks(rebuild);
         Hub.main.postDelayed(rebuild, 250);
+    }
+
+    /**
+     * Android sometimes drops the accessibility service at boot ("disallowed by AppOps" before its
+     * state is loaded). Put it back, but only if the user had it on and granted, once, via adb:
+     * pm grant com.shikra.ring android.permission.WRITE_SECURE_SETTINGS
+     */
+    private void healA11y() {
+        if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) return;
+        if (!Prefs.get(this).getBoolean(Prefs.WANTED, false)) return;
+        ContentResolver cr = getContentResolver();
+        String me = new ComponentName(this, OverlayService.class).flattenToString();
+        String s = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (s != null) for (String part : s.split(":")) if (me.equals(part)) return;
+        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                s == null || s.isEmpty() ? me : s + ":" + me);
+        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+        Log.i("ShikraRing", "accessibility service was dropped by Android; turned it back on");
     }
 
     void dismiss(String key) {

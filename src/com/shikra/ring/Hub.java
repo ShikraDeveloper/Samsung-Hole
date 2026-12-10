@@ -10,10 +10,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /** Shared in-process state between the notification listener and the overlay. Main thread only. */
 final class Hub {
@@ -28,6 +26,8 @@ final class Hub {
 
     static List<Item> items = new ArrayList<>();
     static Live live;
+
+    private static long newestPost;
 
     static boolean charging;
     static int battery = -1;
@@ -58,10 +58,11 @@ final class Hub {
     }
 
     static void publish(List<Item> newItems, Live newLive) {
-        Set<String> old = new HashSet<>();
-        for (Item i : items) old.add(i.key);
-        boolean fresh = false;
-        for (Item i : newItems) if (!old.contains(i.key)) { fresh = true; break; }
+        // by post time, not key: chat apps re-post the same key for every new message
+        long newest = 0;
+        for (Item i : newItems) newest = Math.max(newest, i.postTime);
+        boolean fresh = newest > newestPost;
+        if (fresh) newestPost = newest;
         items = newItems;
         live = newLive;
         notifyObs(fresh);
