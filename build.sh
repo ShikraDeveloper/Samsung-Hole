@@ -31,7 +31,7 @@ sed 's|<manifest |<manifest package="com.shikra.ring" |' AndroidManifest.xml > "
 
 echo "› java"
 javac -Xlint:-options -source 8 -target 8 -encoding UTF-8 \
-  -bootclasspath "$JAR" -classpath "$JAR" -d "$OUT/classes" \
+  -bootclasspath "$JAR:$TOOLS/core-lambda-stubs.jar" -classpath "$JAR" -d "$OUT/classes" \
   $(find src "$OUT/gen" -name '*.java')
 
 echo "› dex"
