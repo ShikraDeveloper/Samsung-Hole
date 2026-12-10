@@ -29,8 +29,8 @@ final class Hub {
     static List<Item> items = new ArrayList<>();
     static Live live;
 
-    /** Message time per notification key, from the last non-empty publish; null until the first one. */
-    private static Map<String, Long> seen;
+    /** Message time + text per notification key, from the last non-empty publish; null until the first one. */
+    private static Map<String, String> seen;
 
     static boolean charging;
     static int battery = -1;
@@ -63,14 +63,15 @@ final class Hub {
     }
 
     static void publish(List<Item> newItems, Live newLive) {
-        // fresh = a new key, or a known key with a new message time (chat apps re-use one key per chat).
+        // fresh = a new key, or a known key whose message time or text changed (chat apps re-use one key
+        // per chat; a reaction keeps the old time but changes the text; a silent re-post changes neither).
         // The first load after a start is not fresh, and an empty list (listener gone) keeps what was seen.
-        Map<String, Long> now = new HashMap<>();
+        Map<String, String> now = new HashMap<>();
         boolean fresh = false;
         for (Item i : newItems) {
-            now.put(i.key, i.when);
-            Long old = seen == null ? null : seen.get(i.key);
-            if (seen != null && (old == null || old != i.when)) fresh = true;
+            String sig = i.when + "|" + i.text;
+            now.put(i.key, sig);
+            if (seen != null && !sig.equals(seen.get(i.key))) fresh = true;
         }
         if (seen == null || !now.isEmpty()) seen = now;
         items = newItems;
