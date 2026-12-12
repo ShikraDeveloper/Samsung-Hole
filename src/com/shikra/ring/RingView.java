@@ -255,11 +255,15 @@ final class RingView extends View {
             tint = top.color;
             id = "N" + top.key;
             if (locked) text = count > 1 ? count + " new" : "New";
-            else {
-                text = top.title;
-                if (count > 1) badge = "+" + (count - 1);
-            }
+            else text = top.title;
         }
+        // other apps with notifications, newest first, once each (the shown app not again); only when unlocked
+        others.clear();
+        if (live == null && !locked)
+            for (int k = Hub.items.size() - 1; k >= 0; k--) {
+                String pk = Hub.items.get(k).pkg;
+                if (!pk.equals(top.pkg) && !others.contains(pk)) others.add(pk);
+            }
         float minL = leftReserve + icons * 17 * d, maxR = width - rightReserve;
 
         float left = cx - h2, right = cx + h2;
@@ -273,8 +277,23 @@ final class RingView extends View {
         Drawable ni = live != null && live.type != Hub.SYSTEM && top != null && notifNew ? icon(top.pkg) : null;
         float br = h2 - 3 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
-        float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
-        float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw - (ni != null ? bGap + 2 * br : 0);
+        // room after the name: up to three small overlapping app icons, then "+N" for the notifications they leave out;
+        // the name keeps about five letters first, so icons drop before the name does
+        float space = maxR - pad - textX - (ni != null ? bGap + 2 * br : 0);
+        float minName = text.length() <= 5 ? tp.measureText(text) : tp.measureText(text, 0, 5) + tp.measureText("\u2026");
+        int k = Math.min(3, others.size());
+        float bw, iw;
+        while (true) {
+            int left_ = 0;
+            if (live == null && !locked)
+                for (Hub.Item i : Hub.items) if (i != top && !others.subList(0, k).contains(i.pkg)) left_++;
+            badge = left_ > 0 ? "+" + left_ : "";
+            bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
+            iw = k == 0 ? 0 : 6 * d + miniS + (k - 1) * miniStep;
+            if (k == 0 || space - iw - bw >= minName) break;
+            k--;
+        }
+        float avail = Math.min(space - iw - bw, 100 * d);
         if (!text.equals(lastText) || avail != lastAvail) {
             lastText = text;
             lastAvail = avail;
@@ -282,7 +301,8 @@ final class RingView extends View {
         }
         CharSequence t = lastCut;
         float textW = t.length() == 0 ? 0 : tp.measureText(t, 0, t.length());
-        if (textW > 0) right = textX + textW + bw + pad + 2 * d;
+        if (textW > 0) right = textX + textW + iw + bw + pad + 2 * d;
+        else k = 0;
 
         // new target shape: slide there; a different item also fades its content in
         box.set(left, cy - h2, right, cy + h2);
@@ -312,7 +332,14 @@ final class RingView extends View {
         if (textW > 0) {
             tp.setAlpha(alpha);
             c.drawText(t, 0, t.length(), textX, y, tp);
-            if (bw > 0) { sub.setAlpha(alpha); c.drawText(badge, textX + textW + 5 * d, y, sub); }
+            float x = textX + textW + 6 * d;
+            for (int j = 0; j < k; j++) {
+                android.graphics.Bitmap m = mini(others.get(j));
+                float mx = x + j * miniStep + miniS / 2f;
+                c.drawCircle(mx, cy, miniS / 2f + 1.5f * d, pill); // black ring, so overlapping icons stay apart
+                if (m != null) { miniP.setAlpha(alpha); c.drawBitmap(m, mx - miniS / 2f, cy - miniS / 2f, miniP); }
+            }
+            if (bw > 0) { sub.setAlpha(alpha); c.drawText(badge, textX + textW + iw + 5 * d, y, sub); }
         }
         c.restore();
 
@@ -350,7 +377,35 @@ final class RingView extends View {
     }
 
     /** Called on screen-off, so an app's updated icon shows up the next time. */
-    void clearIcons() { iconCache.clear(); }
+    void clearIcons() { iconCache.clear(); minis.clear(); }
+
+    // small round app icons after the name
+    private final java.util.List<String> others = new java.util.ArrayList<>();
+    private final Map<String, android.graphics.Bitmap> minis = new HashMap<>();
+    private final Paint miniP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final float miniS = 16 * getResources().getDisplayMetrics().density, miniStep = 10 * getResources().getDisplayMetrics().density;
+
+    /** The app's icon drawn once into a small circle. */
+    private android.graphics.Bitmap mini(String pkg) {
+        if (minis.containsKey(pkg)) return minis.get(pkg);
+        android.graphics.Bitmap bm = null;
+        Drawable dr = icon(pkg);
+        if (dr != null) {
+            int s = Math.round(miniS);
+            bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bm);
+            android.graphics.Path circle = new android.graphics.Path();
+            circle.addCircle(s / 2f, s / 2f, s / 2f, android.graphics.Path.Direction.CW);
+            c.clipPath(circle);
+            android.graphics.Rect old = dr.copyBounds();
+            dr.setAlpha(255);
+            dr.setBounds(0, 0, s, s);
+            dr.draw(c);
+            dr.setBounds(old); // shared: the capsule and the island set their own bounds before drawing
+        }
+        minis.put(pkg, bm);
+        return bm;
+    }
 
     /** Capsule text is drawn a bit lighter than the app colour so it reads on black. */
     private static int lighten(int c) {
