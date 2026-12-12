@@ -467,8 +467,9 @@ public class OverlayService extends AccessibilityService
         }
 
         if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
-            ring.pulse();
-            if (!landscape && !popupAdded) showPill(top);
+            // the ripple runs where it can be seen: now, or once the island has gone and the ring is back
+            if (!landscape && !popupAdded) { rippleAfterPill = true; showPill(top); }
+            else ring.pulse();
         }
 
         Hub.main.removeCallbacks(tick);
@@ -504,10 +505,14 @@ public class OverlayService extends AccessibilityService
                 this::hidePill);
     }
 
+    private boolean rippleAfterPill;
+
     private void hidePill() {
         pillKey = null;
         if (pill != null) pill.cancel();
         if (ring != null) ring.animate().alpha(1f).setDuration(220).start();
+        if (rippleAfterPill && screenOn && ring != null) ring.pulse();
+        rippleAfterPill = false;
         if (!pillAdded) return;
         removeView(pill, true);
         pillAdded = false;

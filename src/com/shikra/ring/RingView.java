@@ -95,18 +95,26 @@ final class RingView extends View {
     }
 
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
+    /** New message: two thin rings of light spread out from the ring and fade, like a ripple on water. */
     void pulse() {
         stopAnim();
-        anim = ValueAnimator.ofFloat(0.25f, 1f);
-        anim.setDuration(800);
-        anim.setRepeatMode(ValueAnimator.REVERSE);
-        anim.setRepeatCount(5);
-        anim.addUpdateListener(a -> { glowAlpha = (float) a.getAnimatedValue(); invalidate(); });
+        anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(1500);
+        anim.setInterpolator(new android.view.animation.LinearInterpolator());
+        anim.addUpdateListener(a -> { rippleT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(android.animation.Animator a) { glowAlpha = 0.55f; invalidate(); }
+            @Override public void onAnimationEnd(android.animation.Animator a) { rippleT = -1f; invalidate(); }
         });
         anim.start();
     }
+
+    private float rippleT = -1f;
+    private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG), comet = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int cometColor;
+    private float cometCx = -1;
+
+    private static float easeInOut(float t) { return t < 0.5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2; }
+    private static float easeOut(float t) { return 1 - (1 - t) * (1 - t); }
 
     /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot. */
     void blink(int style) {
@@ -126,6 +134,7 @@ final class RingView extends View {
         if (anim != null) { anim.cancel(); anim = null; }
         glowAlpha = 0.55f;
         ledT = -1f;
+        rippleT = -1f;
     }
 
     @Override
@@ -136,12 +145,19 @@ final class RingView extends View {
         else box.setEmpty();
 
         // LED effect: four slow cycles; breathe and blink dim the whole ring, chase and dot leave it dim or as is
-        float led = 1f;
+        float led = 1f, env = 0f;
         if (ledT >= 0f) {
+            // envelope: fades in over the first 0.4 s and back into the plain ring over the last 0.8 s
+            env = ledT < 0.07f ? easeInOut(ledT / 0.07f) : ledT > 0.86f ? 1f - easeInOut((ledT - 0.86f) / 0.14f) : 1f;
             float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT); // 1 at the start of each cycle
-            if (ledStyle == 0) led = 0.08f + 0.92f * wave;
-            else if (ledStyle == 1) led = ((int) (ledT * 8)) % 2 == 0 ? 1f : 0.08f;
-            else if (ledStyle == 2) led = 0.2f;
+            float fx = 1f;
+            if (ledStyle == 0) fx = 0.08f + 0.92f * wave;
+            else if (ledStyle == 1) {
+                // a real LED's flash: quick to light, slow to fade, then dark
+                float s = (ledT * 4) % 1f;
+                fx = s < 0.12f ? easeInOut(s / 0.12f) : s < 0.4f ? 1f : s < 0.75f ? 1f - 0.92f * easeInOut((s - 0.4f) / 0.35f) : 0.08f;
+            } else if (ledStyle == 2) fx = 0.2f;
+            led = 1f + (fx - 1f) * env;
         }
         // capsule moved or resized: a growing one is tappable at once (the island covers that moment);
         // a shrinking one moves its tap window after the morph, as moving a window stalls ~20 ms and drops frames
@@ -181,18 +197,46 @@ final class RingView extends View {
         }
 
         if (ledT >= 0f && ledStyle == 2) {
-            // chase: a quarter of the ring, full bright, runs round four times
-            ring.setAlpha(255);
+            // chase: a comet, bright head and a soft tail, four rounds, gently speeding up and slowing down
+            if (ringColor != cometColor || cx != cometCx) {
+                cometColor = ringColor; cometCx = cx;
+                int clear = ringColor & 0x00FFFFFF;
+                comet.setStyle(Paint.Style.STROKE);
+                comet.setStrokeCap(Paint.Cap.ROUND);
+                comet.setStrokeWidth(ring.getStrokeWidth());
+                comet.setShader(new android.graphics.SweepGradient(cx, cy,
+                        new int[]{clear, ringColor | 0xFF000000, clear}, new float[]{0f, 110f / 360f, 1f}));
+            }
+            float head = -90f + 360f * 4 * easeInOut(ledT);
+            comet.setAlpha((int) (255 * env));
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
-            c.drawArc(oval, -90f + 360f * 4 * ledT, 90f, false, ring);
+            c.save();
+            c.rotate(head - 110f, cx, cy); // the gradient's bright end sits on the head
+            c.drawArc(oval, 0f, 110f, false, comet);
+            c.restore();
         } else if (ledT >= 0f && ledStyle == 3) {
             // dot: a small LED at the hole's upper right corner
             float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT);
             float off = (rr + 4 * d) * 0.7071f;
             ledDot.setColor(ringColor);
-            ledDot.setAlpha((int) (255 * (0.1f + 0.9f * wave)));
+            ledDot.setAlpha((int) (255 * (0.1f + 0.9f * wave) * env));
             ledDot.setShadowLayer(4 * d, 0, 0, ringColor);
             c.drawCircle(cx + off, cy - off, 3.5f * d, ledDot);
+        }
+
+        if (rippleT >= 0f) {
+            // two rings of light spread out and fade; smaller beside the capsule, so they stay near the hole
+            float spread = (sides ? 10 : 16) * d;
+            ripple.setStyle(Paint.Style.STROKE);
+            ripple.setColor(ringColor);
+            for (float o : new float[]{0f, 0.22f}) {
+                float u = (rippleT - o) / 0.75f;
+                if (u <= 0f || u >= 1f) continue;
+                float e = easeOut(u);
+                ripple.setAlpha((int) (200 * (1f - u)));
+                ripple.setStrokeWidth((2.6f - 1.6f * u) * d);
+                c.drawCircle(cx, cy, rr + e * spread, ripple);
+            }
         }
 
     }
