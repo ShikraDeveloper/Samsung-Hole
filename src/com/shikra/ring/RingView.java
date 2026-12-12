@@ -45,7 +45,6 @@ final class RingView extends View {
     private boolean sides = true, locked, notifNew;
     private float leftReserve, rightReserve, extra;
 
-    private float glowAlpha = 0.55f;
     private int shaderColor;
     private float shaderOuter, shaderCx;
     private float ledT = -1f; // 0..1 while the LED effect runs, -1 otherwise
@@ -132,7 +131,6 @@ final class RingView extends View {
 
     void stopAnim() {
         if (anim != null) { anim.cancel(); anim = null; }
-        glowAlpha = 0.55f;
         ledT = -1f;
         rippleT = -1f;
     }
@@ -179,7 +177,7 @@ final class RingView extends View {
                         new int[]{0x00000000, 0x00000000, glowColor | 0xFF000000, 0x00000000},
                         new float[]{0f, (rr - 1.5f * d) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
             }
-            glow.setAlpha(Math.min(255, (int) (210 * glowAlpha * led)));
+            glow.setAlpha(Math.min(255, (int) (210 * 0.55f * led)));
             c.drawCircle(cx, cy, outer, glow);
         }
 
@@ -431,12 +429,33 @@ final class RingView extends View {
 
     private final Map<String, Drawable> photos = new HashMap<>();
 
-    /** A chat's picture as a round drawable, made once per notification; null if it cannot be loaded. */
+    private final java.util.Set<String> loading = new java.util.HashSet<>();
+
+    /** A chat's picture as a round drawable, made once per notification; null if none (or still loading). */
     Drawable photo(Hub.Item it) {
         if (photos.containsKey(it.key)) return photos.get(it.key);
+        int type = it.photo.getType();
+        if (type == android.graphics.drawable.Icon.TYPE_URI || type == android.graphics.drawable.Icon.TYPE_URI_ADAPTIVE_BITMAP) {
+            // a picture behind a file address: read it off the main thread; the app icon shows meanwhile
+            if (loading.add(it.key)) {
+                String key = it.key;
+                it.photo.loadDrawableAsync(getContext(), d -> {
+                    loading.remove(key);
+                    photos.put(key, round(d));
+                    invalidate();
+                }, getHandler() != null ? getHandler() : new android.os.Handler(android.os.Looper.getMainLooper()));
+            }
+            return null;
+        }
+        Drawable out = null;
+        try { out = round(it.photo.loadDrawable(getContext())); } catch (Exception ignored) {}
+        photos.put(it.key, out);
+        return out;
+    }
+
+    private Drawable round(Drawable src) {
         Drawable out = null;
         try {
-            Drawable src = it.photo.loadDrawable(getContext());
             if (src != null) {
                 int s = Math.round(44 * d);
                 android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
@@ -449,7 +468,6 @@ final class RingView extends View {
                 out = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
             }
         } catch (Exception ignored) {}
-        photos.put(it.key, out);
         return out;
     }
 

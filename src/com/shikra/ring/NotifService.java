@@ -182,7 +182,7 @@ public class NotifService extends NotificationListenerService {
                 it.photo = n.getLargeIcon();
             if (ms != null) {
                 List<Notification.MessagingStyle.Message> list = Notification.MessagingStyle.Message.getMessagesFromBundleArray(ms);
-                it.msgCount = list.size();
+                for (Notification.MessagingStyle.Message m : list) if (m.getSenderPerson() != null) it.msgCount++; // not the user's own replies
                 java.util.Set<String> senders = new java.util.HashSet<>();
                 for (int k = Math.max(0, list.size() - 3); k < list.size(); k++) {
                     Notification.MessagingStyle.Message m = list.get(k);
