@@ -92,6 +92,8 @@ public class OverlayService extends AccessibilityService
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 screenOn = true;
                 refresh(false);
+                // waking the phone shows missed notifications the way an LED did; only while the screen is on
+                if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink();
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
                 markSeen(); // the lock screen already showed them; also rebinds an open card with the hidden text
@@ -178,6 +180,11 @@ public class OverlayService extends AccessibilityService
         else if (mode == AudioManager.RINGER_MODE_NORMAL) { l.label = "Ring"; l.glyph = "\uD83D\uDD14"; l.color = 0xFFE5E7EB; }
         else return;
         flash(l, 1800);
+    }
+
+    private boolean hasUnseen() {
+        for (Hub.Item i : Hub.items) if (!i.quiet && !seen.contains(i.sig())) return true;
+        return false;
     }
 
     private void markSeen() {

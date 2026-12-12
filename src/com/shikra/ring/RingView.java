@@ -43,7 +43,7 @@ final class RingView extends View {
     private boolean sides = true, locked, notifNew;
     private float leftReserve, rightReserve, extra;
 
-    private float glowAlpha = 0.55f;
+    private float glowAlpha = 0.55f, led = 1f;
     private ValueAnimator anim;
 
     RingView(Context c) {
@@ -102,9 +102,25 @@ final class RingView extends View {
         anim.start();
     }
 
+    /** Like an old notification LED: the ring fades out and in four times, slowly, then stays on. */
+    void blink() {
+        stopAnim();
+        anim = ValueAnimator.ofFloat(1f, 0.08f);
+        anim.setDuration(700);
+        anim.setRepeatMode(ValueAnimator.REVERSE);
+        anim.setRepeatCount(7);
+        anim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        anim.addUpdateListener(a -> { led = (float) a.getAnimatedValue(); glowAlpha = led; invalidate(); });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) { led = 1f; glowAlpha = 0.55f; invalidate(); }
+        });
+        anim.start();
+    }
+
     void stopAnim() {
         if (anim != null) { anim.cancel(); anim = null; }
         glowAlpha = 0.55f;
+        led = 1f;
     }
 
     @Override
@@ -133,6 +149,7 @@ final class RingView extends View {
         int ringColor = live != null ? live.color : top.color;
         float prog = live != null ? Hub.ringProgress(live) : -1f;
         ring.setColor(ringColor);
+        ring.setAlpha((int) (255 * led));
         if (prog >= 0f) {
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
             c.drawCircle(cx, cy, rr, track);
