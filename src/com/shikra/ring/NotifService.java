@@ -167,6 +167,8 @@ public class NotifService extends NotificationListenerService {
             it.app = label(pkg);
             it.title = title.isEmpty() ? it.app : title;
             it.text = text;
+            it.otp = Otp.find(text);
+            if (it.otp == null) it.otp = Otp.find(title);
             it.color = colorFor(pkg, n, -1);
             it.postTime = sbn.getPostTime();
             it.when = n.when > 0 ? n.when : it.postTime;

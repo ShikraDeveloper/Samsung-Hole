@@ -45,6 +45,8 @@ final class Hub {
         long when;
         /** Silenced by Do Not Disturb: never counts as a new message. */
         boolean quiet;
+        /** A one-time code found in the message, or null. */
+        String otp;
 
         /** Changes for a new message, not for a silent re-post; used for "fresh" and for "seen". */
         String sig() { return key + "|" + when + "|" + text; }
@@ -53,7 +55,7 @@ final class Hub {
         List<Notification.Action> actions = new ArrayList<>();
     }
 
-    static final int CHARGING = 0, PROGRESS = 1, TIMER = 2, MEDIA = 3, CALL = 4, RINGER = 5;
+    static final int CHARGING = 0, PROGRESS = 1, TIMER = 2, MEDIA = 3, CALL = 4, SYSTEM = 5;
 
     /** An ongoing thing shown beside the hole. */
     static final class Live {
@@ -147,7 +149,7 @@ final class Hub {
                 return Math.round(lv.progress * 100) + "%";
             case CHARGING:
                 return battery + "%";
-            case RINGER:
+            case SYSTEM:
                 return lv.label;
             default:
                 return "";
@@ -172,7 +174,7 @@ final class Hub {
     static String kindLabel(Live lv) {
         switch (lv.type) {
             case CALL: return "On a call";
-            case RINGER: return "Sound";
+            case SYSTEM: return "System";
             case MEDIA: return "Now playing";
             case TIMER: return lv.countDown ? "Timer" : "Running";
             case PROGRESS: return "In progress";

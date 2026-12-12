@@ -144,7 +144,7 @@ final class PopupView extends LinearLayout {
     void bind(boolean force) {
         if (force) pick = null; // a fresh open starts at the newest
         Hub.Live lv = Hub.currentLive();
-        if (lv != null && lv.type == Hub.RINGER) lv = null; // a ringer flash is only for the capsule
+        if (lv != null && lv.type == Hub.SYSTEM) lv = null; // a system flash (sound, DND, torch…) is only for the capsule
         Hub.Item it = null;
         for (Hub.Item i : Hub.items) if (i.key.equals(pick)) it = i;
         // live activity first (call, timer, charging), unless a notification was picked from the list
@@ -254,6 +254,19 @@ final class PopupView extends LinearLayout {
         List<String> mine = locked ? null : svc.sent.get(it.key);
         if (mine != null) for (String s : mine) addBubble(chat, s, true);
         addView(chat, top(10));
+
+        if (it.otp != null && !locked) {
+            // a verification code: big, with one tap to copy (marked sensitive, so the clipboard preview hides it)
+            LinearLayout r = row();
+            TextView code = tv(it.otp, 26, 0xFFF1F3F5, true);
+            code.setLetterSpacing(0.15f);
+            code.setFontFeatureSettings("tnum");
+            r.addView(code, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            TextView copy = button("Copy", it.color, 0xFF06080B);
+            copy.setOnClickListener(v -> { svc.copyCode(it.otp); copy.setText("Copied ✓"); });
+            r.addView(copy, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)));
+            addView(r, top(12));
+        }
 
         if (it.reply != null && !locked) {
             LinearLayout r = row();

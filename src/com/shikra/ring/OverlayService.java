@@ -4,9 +4,13 @@ import android.accessibilityservice.AccessibilityService;
 import android.app.ActivityOptions;
 import android.app.KeyguardManager;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -15,10 +19,14 @@ import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PersistableBundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -40,8 +48,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Owns the overlay windows. Subscribes to no accessibility events and reads no screen content:
- * the accessibility binding is used only because it is the one overlay type allowed above the status bar.
+ * Owns the overlay windows. The accessibility binding is used because it is the one overlay type allowed
+ * above the status bar. It listens only for "a new window is in front" to learn that window's package name,
+ * and reads no screen content.
  */
 public class OverlayService extends AccessibilityService
         implements Hub.Obs, SharedPreferences.OnSharedPreferenceChangeListener {
@@ -62,6 +71,9 @@ public class OverlayService extends AccessibilityService
     private long popupClosedAt;
     /** Notifications already looked at (card opened, phone unlocked, swiped aside): the capsule stays small for them. */
     private Set<String> seen = new HashSet<>();
+    /** The app in front; its own notifications do not open the island while you are in it. */
+    private String fgPkg;
+    private CameraManager.TorchCallback torchCb;
 
     /** Replies sent from the popup, per notification key, so the chat bubbles stay. */
     final Map<String, List<String>> sent = new HashMap<>();
@@ -80,8 +92,23 @@ public class OverlayService extends AccessibilityService
     private final BroadcastReceiver screenRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction();
+            if (isInitialStickyBroadcast()) return; // the state at registration, not a change
             if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(a)) {
-                if (!isInitialStickyBroadcast()) flashRinger(i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
+                flashRinger(i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
+            } else if (NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED.equals(a)) {
+                boolean on = getSystemService(NotificationManager.class).getCurrentInterruptionFilter()
+                        > NotificationManager.INTERRUPTION_FILTER_ALL;
+                flashSys(on ? "DND on" : "DND off", "\uD83C\uDF19", on ? 0xFFA78BFA : 0xFF9AA3AE);
+            } else if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(a)) {
+                boolean on = i.getBooleanExtra("state", false);
+                flashSys(on ? "Airplane on" : "Airplane off", "\u2708\uFE0F", on ? 0xFFFB923C : 0xFF9AA3AE);
+            } else if (PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(a)) {
+                boolean on = getSystemService(PowerManager.class).isPowerSaveMode();
+                flashSys(on ? "Saver on" : "Saver off", "\uD83D\uDD0B", on ? 0xFFFBBF24 : 0xFF9AA3AE);
+            } else if (Intent.ACTION_BATTERY_LOW.equals(a)) {
+                Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b != null) readBattery(b);
+                flashSys("Battery " + Hub.battery + "%", "\uD83E\uDEAB", 0xFFF87171);
             } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 screenOn = false;
                 hidePill();
@@ -152,7 +179,20 @@ public class OverlayService extends AccessibilityService
         f.addAction(Intent.ACTION_POWER_CONNECTED);
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         f.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        f.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+        f.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+        f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        f.addAction(Intent.ACTION_BATTERY_LOW);
         register(screenRx, f);
+
+        // flashlight: a callback, no polling; the first report per camera is its state at registration
+        torchCb = new CameraManager.TorchCallback() {
+            final Set<String> known = new HashSet<>();
+            @Override public void onTorchModeChanged(String id, boolean on) {
+                if (!known.add(id)) flashSys(on ? "Torch on" : "Torch off", "\uD83D\uDD26", on ? 0xFFFDE68A : 0xFF9AA3AE);
+            }
+        };
+        try { getSystemService(CameraManager.class).registerTorchCallback(torchCb, Hub.main); } catch (Exception ignored) {}
 
         Hub.observer = this;
         layout();
@@ -173,13 +213,28 @@ public class OverlayService extends AccessibilityService
     }
 
     private void flashRinger(int mode) {
+        if (mode == AudioManager.RINGER_MODE_SILENT) flashSys("Silent", "\uD83D\uDD15", 0xFFF87171);
+        else if (mode == AudioManager.RINGER_MODE_VIBRATE) flashSys("Vibrate", "\uD83D\uDCF3", 0xFFFBBF24);
+        else if (mode == AudioManager.RINGER_MODE_NORMAL) flashSys("Ring", "\uD83D\uDD14", 0xFFE5E7EB);
+    }
+
+    /** A system switch changed (sound, DND, airplane, saver, torch, low battery): show it for a moment. */
+    private void flashSys(String label, String glyph, int color) {
         Hub.Live l = new Hub.Live();
-        l.type = Hub.RINGER;
-        if (mode == AudioManager.RINGER_MODE_SILENT) { l.label = "Silent"; l.glyph = "\uD83D\uDD15"; l.color = 0xFFF87171; }
-        else if (mode == AudioManager.RINGER_MODE_VIBRATE) { l.label = "Vibrate"; l.glyph = "\uD83D\uDCF3"; l.color = 0xFFFBBF24; }
-        else if (mode == AudioManager.RINGER_MODE_NORMAL) { l.label = "Ring"; l.glyph = "\uD83D\uDD14"; l.color = 0xFFE5E7EB; }
-        else return;
+        l.type = Hub.SYSTEM;
+        l.label = label;
+        l.glyph = glyph;
+        l.color = color;
         flash(l, 1800);
+    }
+
+    /** Copies a verification code; marked sensitive so Android hides it in the clipboard preview. */
+    void copyCode(String code) {
+        ClipData clip = ClipData.newPlainText("Code", code);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        clip.getDescription().setExtras(extras);
+        getSystemService(ClipboardManager.class).setPrimaryClip(clip);
     }
 
     private boolean hasUnseen() {
@@ -226,7 +281,14 @@ public class OverlayService extends AccessibilityService
         if (level >= 0 && scale > 0) Hub.battery = Math.round(level * 100f / scale);
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
+        String p = e.getPackageName().toString();
+        // the shade, the keyboard and this app's own windows are not "the app you are in"
+        String ime = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        if (p.equals("com.android.systemui") || p.equals(getPackageName()) || (ime != null && ime.startsWith(p + "/"))) return;
+        fgPkg = p;
+    }
 
     @Override public void onInterrupt() {}
 
@@ -260,6 +322,10 @@ public class OverlayService extends AccessibilityService
         Hub.main.removeCallbacks(endFlash);
         Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
+        if (torchCb != null) {
+            try { getSystemService(CameraManager.class).unregisterTorchCallback(torchCb); } catch (Exception ignored) {}
+            torchCb = null;
+        }
         if (sp != null) sp.unregisterOnSharedPreferenceChangeListener(this);
         hidePill();
         hidePopup();
@@ -373,6 +439,9 @@ public class OverlayService extends AccessibilityService
         int icons = pk.size() + (Hub.live != null ? 1 : 0);
         icons = Math.min(icons, 4);
 
+        // you are in that app already: its notifications count as seen (not on the lock screen)
+        if (fgPkg != null && screenOn && !locked())
+            for (Hub.Item i : Hub.items) if (i.pkg.equals(fgPkg)) seen.add(i.sig());
         // Do Not Disturb: a silenced notification only colours the ring, it never opens the capsule
         boolean notifNew = top != null && !top.quiet && !seen.contains(top.sig());
         ring.setModel(lv, top, notifNew, count, icons,
@@ -390,9 +459,9 @@ public class OverlayService extends AccessibilityService
             else popup.bind(false);
         }
 
-        if (fresh && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
+        if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
             ring.pulse();
-            if (!landscape && top != null && !popupAdded) showPill(top);
+            if (!landscape && !popupAdded) showPill(top);
         }
 
         Hub.main.removeCallbacks(tick);
