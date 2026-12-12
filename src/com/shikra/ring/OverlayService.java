@@ -519,8 +519,9 @@ public class OverlayService extends AccessibilityService
         if (Hub.currentLive() == null && Hub.top() == null) return;
         if (popup == null) popup = new PopupView(this);
         popup.bind(true);
-        WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+        // not focusable while it grows: taking focus wakes the keyboard service and stalls the animation ~30 ms
+        WindowManager.LayoutParams p = popupLp = base(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         p.width = screenW - (int) (24 * density);
         p.height = WindowManager.LayoutParams.WRAP_CONTENT;
         p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
@@ -542,6 +543,14 @@ public class OverlayService extends AccessibilityService
     }
 
     private final Runnable seenAfterOpen = this::markSeen;
+    private WindowManager.LayoutParams popupLp;
+
+    /** The card has grown: now it may take focus, for the reply box and the back key. */
+    void popupReady() {
+        if (!popupAdded || popupClosing || popupLp == null) return;
+        popupLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        try { wm.updateViewLayout(popup, popupLp); } catch (Exception ignored) {}
+    }
 
     /** Long-press opens the app straight away, like a tap on the Dynamic Island; nothing to open: the card. */
     private boolean openTop() {

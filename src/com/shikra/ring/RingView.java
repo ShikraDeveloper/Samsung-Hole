@@ -143,8 +143,13 @@ final class RingView extends View {
             else if (ledStyle == 1) led = ((int) (ledT * 8)) % 2 == 0 ? 1f : 0.08f;
             else if (ledStyle == 2) led = 0.2f;
         }
-        // capsule moved or resized: move the tap window after the capsule's morph (380 ms): moving a window waits ~20 ms on the system and would drop its frames
-        if (!box.equals(drawn)) { drawn.set(box); if (onBoxChanged != null) { removeCallbacks(onBoxChanged); postDelayed(onBoxChanged, 400); } }
+        // capsule moved or resized: a growing one is tappable at once (the island covers that moment);
+        // a shrinking one moves its tap window after the morph, as moving a window stalls ~20 ms and drops frames
+        if (!box.equals(drawn)) {
+            boolean grows = !box.isEmpty() && (drawn.isEmpty() || !drawn.contains(box));
+            drawn.set(box);
+            if (onBoxChanged != null) { removeCallbacks(onBoxChanged); postDelayed(onBoxChanged, grows ? 0 : 400); }
+        }
 
         // glow: newest notification colour, or green while on a call
         int glowColor = 0;

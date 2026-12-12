@@ -432,11 +432,12 @@ final class PopupView extends LinearLayout {
         revealK = 0f;
         setAlpha(0f);
         if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
-        // the new window's first layout and its focus (the keyboard service) stall the main thread for
-        // ~30 ms; an animation running then skips frames, so it starts once the window has focus
+        // the new window's first frame is slow (60-90 ms, still invisible); started before it, the animation
+        // would jump, so it starts once that frame is on screen. The window takes focus only after (svc.popupReady)
         removeCallbacks(startReveal);
         revealPending = true;
-        postDelayed(startReveal, 150); // in case focus never comes
+        getViewTreeObserver().registerFrameCommitCallback(() -> post(startReveal));
+        postDelayed(startReveal, 150); // in case that frame never comes
     }
 
     private boolean revealPending;
@@ -446,14 +447,9 @@ final class PopupView extends LinearLayout {
         animateOutline(1f, 420, new OvershootInterpolator(0.9f), () -> {
             setClipToOutline(false);
             setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+            svc.popupReady();
         });
     };
-
-    @Override
-    public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (focus && revealPending) { removeCallbacks(startReveal); post(startReveal); }
-    }
 
     /** Outline between the capsule (revealK 0) and the full card (1); the card is clipped to it. */
     private void shapedOutline() {
