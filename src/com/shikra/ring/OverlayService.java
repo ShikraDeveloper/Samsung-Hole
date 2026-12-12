@@ -74,6 +74,7 @@ public class OverlayService extends AccessibilityService
     /** The app in front; its own notifications do not open the island while you are in it. */
     private String fgPkg;
     private CameraManager.TorchCallback torchCb;
+    private long dndAt; // DND also switches the ringer; that echo must not cover "DND on"
 
     /** Replies sent from the popup, per notification key, so the chat bubbles stay. */
     final Map<String, List<String>> sent = new HashMap<>();
@@ -94,10 +95,11 @@ public class OverlayService extends AccessibilityService
             String a = i.getAction();
             if (isInitialStickyBroadcast()) return; // the state at registration, not a change
             if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(a)) {
-                flashRinger(i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
+                if (SystemClock.uptimeMillis() - dndAt > 1500) flashRinger(i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
             } else if (NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED.equals(a)) {
                 boolean on = getSystemService(NotificationManager.class).getCurrentInterruptionFilter()
                         > NotificationManager.INTERRUPTION_FILTER_ALL;
+                dndAt = SystemClock.uptimeMillis();
                 flashSys(on ? "DND on" : "DND off", "\uD83C\uDF19", on ? 0xFFA78BFA : 0xFF9AA3AE);
             } else if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(a)) {
                 boolean on = i.getBooleanExtra("state", false);
