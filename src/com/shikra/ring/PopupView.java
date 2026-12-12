@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.session.MediaController;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -15,8 +16,10 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.List;
@@ -27,7 +30,9 @@ final class PopupView extends LinearLayout {
     private final OverlayService svc;
     private final float d;
     private String boundKey;
-    private int boundCount = -1;
+    private int boundList;
+    /** Notification picked from the list; null: the newest. */
+    private String pick;
     private TextView valueView;
     private ProgressBar bar;
     private TextView playBtn;
@@ -115,22 +120,73 @@ final class PopupView extends LinearLayout {
 
     /** Rebuilds only when what it shows changed, so typing a reply is never interrupted. */
     void bind(boolean force) {
-        Hub.Item it = Hub.top();
+        if (force) pick = null; // a fresh open starts at the newest
         Hub.Live lv = Hub.currentLive();
+        Hub.Item it = null;
+        for (Hub.Item i : Hub.items) if (i.key.equals(pick)) it = i;
+        // live activity first (call, timer, charging), unless a notification was picked from the list
+        if (it == null && lv == null) it = Hub.top();
         locked = svc.locked();
         String key = (locked ? "L" : "") + (it != null ? "n:" + it.key : (lv != null ? "l:" + lv.type + ":" + lv.key + ":" + lv.label : ""));
-        if (!force && key.equals(boundKey) && boundCount == Hub.items.size()) {
+        StringBuilder sig = new StringBuilder();
+        for (Hub.Item i : Hub.items) sig.append(i.key).append(i.when).append(i.text);
+        int list = sig.toString().hashCode();
+        if (!force && key.equals(boundKey) && list == boundList) {
             tick();
             return;
         }
         boundKey = key;
-        boundCount = Hub.items.size();
+        boundList = list;
         removeAllViews();
         valueView = null;
         bar = null;
         playBtn = null;
         if (it != null) bindItem(it);
         else if (lv != null) bindLive(lv);
+        bindList(it);
+    }
+
+    /** The other notifications, newest first; a tap shows that one in the card above, with its reply box. */
+    private void bindList(Hub.Item shown) {
+        LinearLayout list = new LinearLayout(getContext());
+        list.setOrientation(VERTICAL);
+        long now = System.currentTimeMillis();
+        for (int k = Hub.items.size() - 1; k >= 0; k--) {
+            Hub.Item i = Hub.items.get(k);
+            if (i == shown) continue;
+            LinearLayout r = row();
+            r.setPadding(dp(10), dp(8), dp(10), dp(8));
+            r.setBackground(round(0xFF161A20, 16, 0));
+            ImageView ic = new ImageView(getContext());
+            try { ic.setImageDrawable(getContext().getPackageManager().getApplicationIcon(i.pkg)); } catch (Exception ignored) {}
+            r.addView(ic, new LayoutParams(dp(30), dp(30)));
+            LinearLayout txt = new LinearLayout(getContext());
+            txt.setOrientation(VERTICAL);
+            TextView t = tv(locked ? i.app : i.title, 13.5f, 0xFFF1F3F5, true);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            TextView b = tv(locked ? "New message" : i.text, 12.5f, 0xFF9AA3AE, false);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            txt.addView(t);
+            txt.addView(b);
+            r.addView(txt, weight(10));
+            TextView when = tv(DateUtils.getRelativeTimeSpanString(i.when, now, DateUtils.MINUTE_IN_MILLIS,
+                    DateUtils.FORMAT_ABBREV_RELATIVE), 11, 0xFF7D8590, false);
+            LayoutParams wl = wrap();
+            wl.leftMargin = dp(8);
+            r.addView(when, wl);
+            r.setOnClickListener(v -> { pick = i.key; bind(false); });
+            list.addView(r, top(list.getChildCount() == 0 ? 0 : 6));
+        }
+        int n = list.getChildCount();
+        if (n == 0) return;
+        addView(tv(n == 1 ? "1 more" : n + " more", 12, 0xFF9AA3AE, true), top(14));
+        // past four rows the list scrolls, so the card never runs off the screen
+        ScrollView sv = new ScrollView(getContext());
+        sv.addView(list);
+        addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, n > 4 ? dp(4.5f * 52) : LayoutParams.WRAP_CONTENT));
+        ((LayoutParams) sv.getLayoutParams()).topMargin = dp(6);
     }
 
     private void bindItem(Hub.Item it) {
