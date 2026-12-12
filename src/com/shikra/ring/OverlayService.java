@@ -100,17 +100,17 @@ public class OverlayService extends AccessibilityService
                 boolean on = getSystemService(NotificationManager.class).getCurrentInterruptionFilter()
                         > NotificationManager.INTERRUPTION_FILTER_ALL;
                 dndAt = SystemClock.uptimeMillis();
-                flashSys(on ? "DND on" : "DND off", "\uD83C\uDF19", on ? 0xFFA78BFA : 0xFF9AA3AE);
+                flashSys(on ? "DND on" : "DND off", R.drawable.sys_moon, on ? 0xFFA78BFA : 0xFF9AA3AE);
             } else if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(a)) {
                 boolean on = i.getBooleanExtra("state", false);
-                flashSys(on ? "Airplane on" : "Airplane off", "\u2708\uFE0F", on ? 0xFFFB923C : 0xFF9AA3AE);
+                flashSys(on ? "Airplane on" : "Airplane off", R.drawable.sys_airplane, on ? 0xFFFB923C : 0xFF9AA3AE);
             } else if (PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(a)) {
                 boolean on = getSystemService(PowerManager.class).isPowerSaveMode();
-                flashSys(on ? "Saver on" : "Saver off", "\uD83D\uDD0B", on ? 0xFFFBBF24 : 0xFF9AA3AE);
+                flashSys(on ? "Saver on" : "Saver off", R.drawable.sys_battery, on ? 0xFFFBBF24 : 0xFF9AA3AE);
             } else if (Intent.ACTION_BATTERY_LOW.equals(a)) {
                 Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if (b != null) readBattery(b);
-                flashSys("Battery " + Hub.battery + "%", "\uD83E\uDEAB", 0xFFF87171);
+                flashSys("Battery " + Hub.battery + "%", R.drawable.sys_battery_low, 0xFFF87171);
             } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 screenOn = false;
                 hidePill();
@@ -132,7 +132,7 @@ public class OverlayService extends AccessibilityService
                 Hub.Live l = new Hub.Live();
                 l.type = Hub.CHARGING;
                 l.label = "Charging";
-                l.glyph = "\u26A1";
+                l.icon = R.drawable.sys_bolt;
                 l.color = 0xFF4ADE80;
                 l.progress = Hub.battery / 100f;
                 flash(l, 3000);
@@ -191,7 +191,7 @@ public class OverlayService extends AccessibilityService
         torchCb = new CameraManager.TorchCallback() {
             final Set<String> known = new HashSet<>();
             @Override public void onTorchModeChanged(String id, boolean on) {
-                if (!known.add(id)) flashSys(on ? "Torch on" : "Torch off", "\uD83D\uDD26", on ? 0xFFFDE68A : 0xFF9AA3AE);
+                if (!known.add(id)) flashSys(on ? "Torch on" : "Torch off", R.drawable.sys_torch, on ? 0xFFFDE68A : 0xFF9AA3AE);
             }
         };
         try { getSystemService(CameraManager.class).registerTorchCallback(torchCb, Hub.main); } catch (Exception ignored) {}
@@ -215,17 +215,17 @@ public class OverlayService extends AccessibilityService
     }
 
     private void flashRinger(int mode) {
-        if (mode == AudioManager.RINGER_MODE_SILENT) flashSys("Silent", "\uD83D\uDD15", 0xFFF87171);
-        else if (mode == AudioManager.RINGER_MODE_VIBRATE) flashSys("Vibrate", "\uD83D\uDCF3", 0xFFFBBF24);
-        else if (mode == AudioManager.RINGER_MODE_NORMAL) flashSys("Ring", "\uD83D\uDD14", 0xFFE5E7EB);
+        if (mode == AudioManager.RINGER_MODE_SILENT) flashSys("Silent", R.drawable.sys_bell_off, 0xFFF87171);
+        else if (mode == AudioManager.RINGER_MODE_VIBRATE) flashSys("Vibrate", R.drawable.sys_vibrate, 0xFFFBBF24);
+        else if (mode == AudioManager.RINGER_MODE_NORMAL) flashSys("Ring", R.drawable.sys_bell, 0xFFE5E7EB);
     }
 
     /** A system switch changed (sound, DND, airplane, saver, torch, low battery): show it for a moment. */
-    private void flashSys(String label, String glyph, int color) {
+    private void flashSys(String label, int icon, int color) {
         Hub.Live l = new Hub.Live();
         l.type = Hub.SYSTEM;
         l.label = label;
-        l.glyph = glyph;
+        l.icon = icon;
         l.color = color;
         flash(l, 1800);
     }

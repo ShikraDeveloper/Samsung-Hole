@@ -32,6 +32,7 @@ final class RingView extends View {
     final RectF box = new RectF();
     Runnable onBoxChanged;
     private final Map<String, Drawable> iconCache = new HashMap<>();
+    private final Map<Integer, Drawable> symbols = new HashMap<>();
 
     // geometry (px)
     private float cx, cy, holeR;
@@ -196,9 +197,8 @@ final class RingView extends View {
         Drawable ic;
         String text, badge = "";
         int tint;
-        String glyph = live != null ? live.glyph : null;
         if (live != null) {
-            ic = glyph != null ? null : icon(live.pkg);
+            ic = live.icon != 0 ? symbol(live.icon, live.color) : icon(live.pkg);
             text = Hub.rightText(live);
             tint = live.color;
         } else {
@@ -215,7 +215,7 @@ final class RingView extends View {
 
         float left = cx - h2, right = cx + h2;
         float iconX = cx - rr - pad - iconS;
-        boolean showIcon = (ic != null || glyph != null) && iconX - pad >= minL;
+        boolean showIcon = ic != null && iconX - pad >= minL;
         if (showIcon) left = iconX - pad;
 
         tp.setColor(lighten(tint));
@@ -235,12 +235,10 @@ final class RingView extends View {
 
         Paint.FontMetrics fm = tp.getFontMetrics();
         float y = cy - (fm.ascent + fm.descent) / 2f;
-        if (showIcon && ic != null) {
+        if (showIcon) {
             ic.setAlpha(255);
             ic.setBounds((int) iconX, (int) (cy - iconS / 2), (int) (iconX + iconS), (int) (cy + iconS / 2));
             ic.draw(c);
-        } else if (showIcon) {
-            c.drawText(glyph, iconX + (iconS - tp.measureText(glyph)) / 2f, y, tp);
         }
         if (textW > 0) {
             c.drawText(t, 0, t.length(), textX, y, tp);
@@ -266,6 +264,14 @@ final class RingView extends View {
             iconCache.put(pkg, i);
         }
         return iconCache.get(pkg);
+    }
+
+    /** A filled system symbol in one colour, like Apple's SF Symbols in the island. */
+    private Drawable symbol(int res, int color) {
+        Drawable s = symbols.get(res);
+        if (s == null) { s = getContext().getDrawable(res).mutate(); symbols.put(res, s); }
+        s.setTint(color);
+        return s;
     }
 
     /** Called on screen-off, so an app's updated icon shows up the next time. */

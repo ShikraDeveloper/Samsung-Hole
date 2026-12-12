@@ -61,8 +61,8 @@ final class Hub {
     static final class Live {
         int type;
         String key, pkg, app, label;
-        /** Drawn in place of an app icon, e.g. a bolt for charging. */
-        String glyph;
+        /** A system symbol (res/drawable/sys_*) drawn in place of an app icon, tinted in the live colour; 0: the app's icon. */
+        int icon;
         int color;
         long when;
         boolean chrono, countDown;
