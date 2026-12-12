@@ -15,6 +15,7 @@ import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.media.AudioManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,12 +25,12 @@ import android.os.Vibrator;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.animation.PathInterpolator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,7 +60,8 @@ public class OverlayService extends AccessibilityService
     private int screenW, barH;
     private float cx, cy, holeR;
     private long popupClosedAt;
-    private boolean batteryRegistered;
+    /** Notifications already looked at (card opened, phone unlocked, swiped aside): the capsule stays small for them. */
+    private Set<String> seen = new HashSet<>();
 
     /** Replies sent from the popup, per notification key, so the chat bubbles stay. */
     final Map<String, List<String>> sent = new HashMap<>();
@@ -73,36 +75,39 @@ public class OverlayService extends AccessibilityService
         }
     };
 
+    private final Runnable endFlash = () -> { Hub.flash = null; Hub.notifyObs(false); };
+
     private final BroadcastReceiver screenRx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction();
-            if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+            if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(a)) {
+                if (!isInitialStickyBroadcast()) flashRinger(i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
+            } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 screenOn = false;
                 hidePill();
                 hidePopup();
                 ring.stopAnim();
                 ring.clearIcons();
                 Hub.main.removeCallbacks(tick);
-            } else if (Intent.ACTION_SCREEN_ON.equals(a) || Intent.ACTION_USER_PRESENT.equals(a)) {
+            } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 screenOn = true;
-                refresh(false); // unlocking rebinds an open card with the hidden text
+                refresh(false);
+            } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
+                screenOn = true;
+                markSeen(); // the lock screen already showed them; also rebinds an open card with the hidden text
             } else if (Intent.ACTION_POWER_CONNECTED.equals(a)) {
-                Hub.charging = true;
-                startBattery();
-                Hub.notifyObs(false);
+                Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b != null) readBattery(b);
+                Hub.Live l = new Hub.Live();
+                l.type = Hub.CHARGING;
+                l.label = "Charging";
+                l.glyph = "\u26A1";
+                l.color = 0xFF4ADE80;
+                l.progress = Hub.battery / 100f;
+                flash(l, 3000);
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(a)) {
-                Hub.charging = false;
-                stopBattery();
-                Hub.notifyObs(false);
+                if (Hub.flash != null && Hub.flash.type == Hub.CHARGING) { Hub.main.removeCallbacks(endFlash); endFlash.run(); }
             }
-        }
-    };
-
-    private final BroadcastReceiver batteryRx = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) {
-            readBattery(i);
-            ring.invalidate();
-            if (popupAdded) popup.tick();
         }
     };
 
@@ -125,8 +130,18 @@ public class OverlayService extends AccessibilityService
             togglePopup();
         });
         tap.setOnLongClickListener(v -> openTop());
+        // like the island: pull down opens the card, a sideways swipe puts the capsule away (nothing is deleted)
+        onSwipe(tap, dir -> {
+            buzz();
+            if (dir == 'D' && !popupAdded) togglePopup();
+            else if (dir == 'L' || dir == 'R') markSeen();
+        });
         pill = new PillView(this);
         pill.setOnClickListener(v -> { hidePill(); togglePopup(); });
+        onSwipe(pill, dir -> {
+            if (dir == 'D') { hidePill(); togglePopup(); }
+            else { pillKey = null; pill.collapse(); markSeen(); }
+        });
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_SCREEN_ON);
@@ -134,15 +149,8 @@ public class OverlayService extends AccessibilityService
         f.addAction(Intent.ACTION_USER_PRESENT);
         f.addAction(Intent.ACTION_POWER_CONNECTED);
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        f.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
         register(screenRx, f);
-
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b != null) {
-            readBattery(b);
-            int plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
-            Hub.charging = plugged != 0;
-            if (Hub.charging) startBattery();
-        }
 
         Hub.observer = this;
         layout();
@@ -154,17 +162,57 @@ public class OverlayService extends AccessibilityService
         else registerReceiver(r, f);
     }
 
-    /** Battery level updates are only listened to while charging. */
-    private void startBattery() {
-        if (batteryRegistered) return;
-        register(batteryRx, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        batteryRegistered = true;
+    /** Shows a system event in the capsule for a moment, then the capsule goes back to what it was. */
+    private void flash(Hub.Live l, long ms) {
+        Hub.flash = l;
+        Hub.main.removeCallbacks(endFlash);
+        Hub.main.postDelayed(endFlash, ms);
+        Hub.notifyObs(false);
     }
 
-    private void stopBattery() {
-        if (!batteryRegistered) return;
-        try { unregisterReceiver(batteryRx); } catch (Exception ignored) {}
-        batteryRegistered = false;
+    private void flashRinger(int mode) {
+        Hub.Live l = new Hub.Live();
+        l.type = Hub.RINGER;
+        if (mode == AudioManager.RINGER_MODE_SILENT) { l.label = "Silent"; l.glyph = "\uD83D\uDD15"; l.color = 0xFFF87171; }
+        else if (mode == AudioManager.RINGER_MODE_VIBRATE) { l.label = "Vibrate"; l.glyph = "\uD83D\uDCF3"; l.color = 0xFFFBBF24; }
+        else if (mode == AudioManager.RINGER_MODE_NORMAL) { l.label = "Ring"; l.glyph = "\uD83D\uDD14"; l.color = 0xFFE5E7EB; }
+        else return;
+        flash(l, 1800);
+    }
+
+    private void markSeen() {
+        seen = new HashSet<>();
+        for (Hub.Item i : Hub.items) seen.add(sig(i));
+        refresh(false);
+    }
+
+    private static String sig(Hub.Item i) { return i.key + "|" + i.when + "|" + i.text; }
+
+    /** Reports one swipe (D, U, L or R) once the finger has moved 32dp; that touch then is no tap or long-press. */
+    private void onSwipe(View v, java.util.function.Consumer<Character> dir) {
+        v.setOnTouchListener(new View.OnTouchListener() {
+            float x0, y0;
+            boolean done;
+            @Override public boolean onTouch(View view, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x0 = e.getRawX(); y0 = e.getRawY(); done = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE: {
+                        if (done) return true;
+                        float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+                        if (Math.max(Math.abs(dx), Math.abs(dy)) < 32 * density) return false;
+                        done = true;
+                        view.cancelLongPress();
+                        view.setPressed(false);
+                        dir.accept(Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'D' : 'U') : (dx > 0 ? 'R' : 'L'));
+                        return true;
+                    }
+                    default:
+                        return done;
+                }
+            }
+        });
     }
 
     private static void readBattery(Intent i) {
@@ -204,8 +252,9 @@ public class OverlayService extends AccessibilityService
     private void cleanup() {
         if (Hub.observer == this) Hub.observer = null;
         Hub.main.removeCallbacks(tick);
+        Hub.main.removeCallbacks(endFlash);
+        Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
-        stopBattery();
         if (sp != null) sp.unregisterOnSharedPreferenceChangeListener(this);
         hidePill();
         hidePopup();
@@ -316,7 +365,8 @@ public class OverlayService extends AccessibilityService
         int icons = pk.size() + (Hub.live != null ? 1 : 0);
         icons = Math.min(icons, 4);
 
-        ring.setModel(lv, top, count, icons,
+        boolean notifNew = top != null && !seen.contains(sig(top));
+        ring.setModel(lv, top, notifNew, count, icons,
                 sp.getBoolean(Prefs.SIDES, true), locked(),
                 sp.getInt(Prefs.LEFT, Prefs.LEFT_DEF),
                 sp.getInt(Prefs.RIGHT, Prefs.RIGHT_DEF),
@@ -398,15 +448,12 @@ public class OverlayService extends AccessibilityService
         p.windowAnimations = 0;
         popupAdded = addView(popup, p);
         if (!popupAdded) return;
-        // grow out of the camera hole: pivot at the hole's x, on the card's top edge
-        popup.setPivotX(cx - (screenW - p.width) / 2f);
-        popup.setPivotY(0);
-        popup.setScaleX(0.2f);
-        popup.setScaleY(0.2f);
-        popup.setAlpha(0f);
-        popup.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280)
-                .setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.25f, 1f)).start();
+        // grow out of the capsule: start at its size, under the hole
+        RectF b = ring.box;
+        float capH = b.isEmpty() ? 2 * holeR + 10 * density : b.height();
+        popup.reveal(cx - (screenW - p.width) / 2f, b.isEmpty() ? capH : b.width(), capH);
         if (needsTick()) popup.tick();
+        markSeen();
     }
 
     /** Long-press opens the app straight away, like a tap on the Dynamic Island; nothing to open: the card. */

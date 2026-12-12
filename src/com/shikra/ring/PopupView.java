@@ -1,7 +1,11 @@
 package com.shikra.ring;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Notification;
 import android.content.res.ColorStateList;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.session.MediaController;
@@ -13,6 +17,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.animation.OvershootInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -38,6 +44,7 @@ final class PopupView extends LinearLayout {
     private ProgressBar bar;
     private TextView playBtn;
     private boolean locked;
+    private float swipeY0 = -1; // where a touch on the header started; -1: not on the header
 
     PopupView(OverlayService svc) {
         super(svc);
@@ -136,6 +143,7 @@ final class PopupView extends LinearLayout {
     void bind(boolean force) {
         if (force) pick = null; // a fresh open starts at the newest
         Hub.Live lv = Hub.currentLive();
+        if (lv != null && lv.type == Hub.RINGER) lv = null; // a ringer flash is only for the capsule
         Hub.Item it = null;
         for (Hub.Item i : Hub.items) if (i.key.equals(pick)) it = i;
         // live activity first (call, timer, charging), unless a notification was picked from the list
@@ -394,9 +402,52 @@ final class PopupView extends LinearLayout {
         if (playBtn != null) playBtn.setText(Hub.mediaPlaying(lv.mc) ? "Pause" : "Play");
     }
 
+    /**
+     * Opens like the island: the card's outline starts as the capsule (pivotX wide, capH tall, at the top)
+     * and springs out to the full card. Content is clipped, never scaled, so text does not squash.
+     */
+    void reveal(float pivotX, float capW, float capH) {
+        final float[] k = {0f};
+        final float radius = 26 * d;
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) {
+                float f = k[0], w = v.getWidth(), h = v.getHeight();
+                o.setRoundRect(Math.round(pivotX - capW / 2 + (0 - (pivotX - capW / 2)) * f), 0,
+                        Math.round(pivotX + capW / 2 + (w - (pivotX + capW / 2)) * f),
+                        Math.round(capH + (h - capH) * f), capH / 2 + (radius - capH / 2) * f);
+            }
+        });
+        setClipToOutline(true);
+        setAlpha(0f);
+        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(420);
+        a.setInterpolator(new OvershootInterpolator(0.9f));
+        a.addUpdateListener(an -> {
+            k[0] = (float) an.getAnimatedValue();
+            setAlpha(Math.min(1f, k[0] * 3f));
+            invalidateOutline();
+        });
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator an) {
+                setClipToOutline(false);
+                setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+                setAlpha(1f);
+            }
+        });
+        a.start();
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_OUTSIDE) {
+            hideKeyboard();
+            svc.hidePopup();
+            return true;
+        }
+        // swipe up from the header puts the card back into the hole (the list below scrolls instead)
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) swipeY0 = ev.getY() < dp(64) ? ev.getY() : -1;
+        else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && swipeY0 >= 0 && swipeY0 - ev.getY() > dp(40)) {
+            swipeY0 = -1;
             hideKeyboard();
             svc.hidePopup();
             return true;

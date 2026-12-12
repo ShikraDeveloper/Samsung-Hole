@@ -40,7 +40,7 @@ final class RingView extends View {
     private Hub.Live live;
     private Hub.Item top;
     private int count, icons;
-    private boolean sides = true, locked;
+    private boolean sides = true, locked, notifNew;
     private float leftReserve, rightReserve, extra;
 
     private float glowAlpha = 0.55f;
@@ -73,8 +73,9 @@ final class RingView extends View {
         invalidate();
     }
 
-    void setModel(Hub.Live live, Hub.Item top, int count, int icons, boolean sides, boolean locked,
+    void setModel(Hub.Live live, Hub.Item top, boolean notifNew, int count, int icons, boolean sides, boolean locked,
                   int leftReserveDp, int rightReserveDp, int extraDp) {
+        this.notifNew = notifNew;
         this.locked = locked;
         this.live = live;
         this.top = top;
@@ -147,12 +148,14 @@ final class RingView extends View {
      * the sender (or a live value such as 1:23 or 85%) on the right. Sized to what the status bar leaves free.
      */
     private void drawCompact(Canvas c, float rr) {
+        // looked-at notifications: just the ring, like the iPhone keeps them out of the island
+        if (live == null && !notifNew) { box.setEmpty(); return; }
         Drawable ic;
         String text, badge = "";
         int tint;
-        boolean charging = live != null && live.type == Hub.CHARGING;
+        String glyph = live != null ? live.glyph : null;
         if (live != null) {
-            ic = charging ? null : icon(live.pkg);
+            ic = glyph != null ? null : icon(live.pkg);
             text = Hub.rightText(live);
             tint = live.color;
         } else {
@@ -169,7 +172,7 @@ final class RingView extends View {
 
         float left = cx - h2, right = cx + h2;
         float iconX = cx - rr - pad - iconS;
-        boolean showIcon = (ic != null || charging) && iconX - pad >= minL;
+        boolean showIcon = (ic != null || glyph != null) && iconX - pad >= minL;
         if (showIcon) left = iconX - pad;
 
         tp.setColor(lighten(tint));
@@ -190,11 +193,22 @@ final class RingView extends View {
             ic.setBounds((int) iconX, (int) (cy - iconS / 2), (int) (iconX + iconS), (int) (cy + iconS / 2));
             ic.draw(c);
         } else if (showIcon) {
-            c.drawText("\u26A1", iconX + (iconS - tp.measureText("\u26A1")) / 2f, y, tp);
+            c.drawText(glyph, iconX + (iconS - tp.measureText(glyph)) / 2f, y, tp);
         }
         if (textW > 0) {
             c.drawText(t, 0, t.length(), textX, y, tp);
             if (bw > 0) c.drawText(badge, textX + textW + 5 * d, y, sub);
+        }
+
+        // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
+        Drawable ni = live != null && top != null && notifNew ? icon(top.pkg) : null;
+        float bx = right + 6 * d + h2;
+        if (ni != null && bx + h2 <= maxR) {
+            c.drawCircle(bx, cy, h2, pill);
+            ni.setAlpha(255);
+            ni.setBounds((int) (bx - iconS / 2), (int) (cy - iconS / 2), (int) (bx + iconS / 2), (int) (cy + iconS / 2));
+            ni.draw(c);
+            box.right = bx + h2; // the tap window covers the circle too
         }
     }
 

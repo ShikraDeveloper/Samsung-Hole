@@ -32,7 +32,8 @@ final class Hub {
     /** Message time + text per notification key, from the last non-empty publish; null until the first one. */
     private static Map<String, String> seen;
 
-    static boolean charging;
+    /** A system event shown for a moment (charger plugged in, ringer mode), like the iPhone's; null most of the time. */
+    static Live flash;
     static int battery = -1;
 
     /** A normal notification that should light the ring. */
@@ -49,12 +50,14 @@ final class Hub {
         List<Notification.Action> actions = new ArrayList<>();
     }
 
-    static final int CHARGING = 0, PROGRESS = 1, TIMER = 2, MEDIA = 3, CALL = 4;
+    static final int CHARGING = 0, PROGRESS = 1, TIMER = 2, MEDIA = 3, CALL = 4, RINGER = 5;
 
     /** An ongoing thing shown beside the hole. */
     static final class Live {
         int type;
         String key, pkg, app, label;
+        /** Drawn in place of an app icon, e.g. a bolt for charging. */
+        String glyph;
         int color;
         long when;
         boolean chrono, countDown;
@@ -85,18 +88,9 @@ final class Hub {
         if (observer != null) observer.onHubChanged(fresh);
     }
 
-    /** The live activity to show: a real one, else charging. */
+    /** The live activity to show: a real one, else a passing flash. */
     static Live currentLive() {
-        if (live != null) return live;
-        if (charging && battery >= 0) {
-            Live c = new Live();
-            c.type = CHARGING;
-            c.label = "Charging";
-            c.color = 0xFF4ADE80;
-            c.progress = battery / 100f;
-            return c;
-        }
-        return null;
+        return live != null ? live : flash;
     }
 
     static Item top() {
@@ -150,6 +144,8 @@ final class Hub {
                 return Math.round(lv.progress * 100) + "%";
             case CHARGING:
                 return battery + "%";
+            case RINGER:
+                return lv.label;
             default:
                 return "";
         }
@@ -173,6 +169,7 @@ final class Hub {
     static String kindLabel(Live lv) {
         switch (lv.type) {
             case CALL: return "On a call";
+            case RINGER: return "Sound";
             case MEDIA: return "Now playing";
             case TIMER: return lv.countDown ? "Timer" : "Running";
             case PROGRESS: return "In progress";
