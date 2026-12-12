@@ -143,8 +143,7 @@ final class RingView extends View {
             else if (ledStyle == 1) led = ((int) (ledT * 8)) % 2 == 0 ? 1f : 0.08f;
             else if (ledStyle == 2) led = 0.2f;
         }
-        // capsule moved or resized: move the tap window after this frame, not during it
-        // after the capsule's morph (380 ms): moving a window waits ~20 ms on the system and would drop its frames
+        // capsule moved or resized: move the tap window after the capsule's morph (380 ms): moving a window waits ~20 ms on the system and would drop its frames
         if (!box.equals(drawn)) { drawn.set(box); if (onBoxChanged != null) { removeCallbacks(onBoxChanged); postDelayed(onBoxChanged, 400); } }
 
         // glow: newest notification colour, or green while on a call
