@@ -323,6 +323,7 @@ public class OverlayService extends AccessibilityService
         if (Hub.observer == this) Hub.observer = null;
         Hub.main.removeCallbacks(tick);
         Hub.main.removeCallbacks(endFlash);
+        Hub.main.removeCallbacks(seenAfterOpen);
         Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
         if (torchCb != null) {
@@ -534,8 +535,13 @@ public class OverlayService extends AccessibilityService
         float capH = b.isEmpty() ? 2 * holeR + 10 * density : b.height();
         popup.reveal(cx - (screenW - p.width) / 2f, b.isEmpty() ? capH : b.width(), capH);
         if (needsTick()) popup.tick();
-        markSeen();
+        // after the card has grown: marking seen shrinks the capsule and moves the tap window,
+        // and that window move waits on the system while it is still adding the card's window
+        Hub.main.removeCallbacks(seenAfterOpen);
+        Hub.main.postDelayed(seenAfterOpen, 600);
     }
+
+    private final Runnable seenAfterOpen = this::markSeen;
 
     /** Long-press opens the app straight away, like a tap on the Dynamic Island; nothing to open: the card. */
     private boolean openTop() {
