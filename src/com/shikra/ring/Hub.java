@@ -45,6 +45,9 @@ final class Hub {
         long when;
         /** Silenced by Do Not Disturb: never counts as a new message. */
         boolean quiet;
+
+        /** Changes for a new message, not for a silent re-post; used for "fresh" and for "seen". */
+        String sig() { return key + "|" + when + "|" + text; }
         PendingIntent content;
         Notification.Action reply;
         List<Notification.Action> actions = new ArrayList<>();
@@ -74,7 +77,7 @@ final class Hub {
         Map<String, String> now = new HashMap<>();
         boolean fresh = false;
         for (Item i : newItems) {
-            String sig = i.when + "|" + i.text;
+            String sig = i.sig();
             now.put(i.key, sig);
             if (seen != null && !i.quiet && !sig.equals(seen.get(i.key))) fresh = true;
         }

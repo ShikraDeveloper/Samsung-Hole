@@ -44,6 +44,7 @@ final class PopupView extends LinearLayout {
     private ProgressBar bar;
     private TextView playBtn;
     private boolean locked;
+    private ValueAnimator revealAnim;
     private float swipeY0 = -1; // where a touch on the header started; -1: not on the header
 
     PopupView(OverlayService svc) {
@@ -407,6 +408,8 @@ final class PopupView extends LinearLayout {
      * and springs out to the full card. Content is clipped, never scaled, so text does not squash.
      */
     void reveal(float pivotX, float capW, float capH) {
+        // a card closed and reopened mid-animation: the old run must not reset this one's outline when it ends
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
         final float[] k = {0f};
         final float radius = 26 * d;
         setOutlineProvider(new ViewOutlineProvider() {
@@ -419,7 +422,7 @@ final class PopupView extends LinearLayout {
         });
         setClipToOutline(true);
         setAlpha(0f);
-        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        ValueAnimator a = revealAnim = ValueAnimator.ofFloat(0f, 1f);
         a.setDuration(420);
         a.setInterpolator(new OvershootInterpolator(0.9f));
         a.addUpdateListener(an -> {

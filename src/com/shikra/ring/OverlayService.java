@@ -182,11 +182,9 @@ public class OverlayService extends AccessibilityService
 
     private void markSeen() {
         seen = new HashSet<>();
-        for (Hub.Item i : Hub.items) seen.add(sig(i));
+        for (Hub.Item i : Hub.items) seen.add(i.sig());
         refresh(false);
     }
-
-    private static String sig(Hub.Item i) { return i.key + "|" + i.when + "|" + i.text; }
 
     /** Reports one swipe (D, U, L or R) once the finger has moved 32dp; that touch then is no tap or long-press. */
     private void onSwipe(View v, java.util.function.Consumer<Character> dir) {
@@ -365,7 +363,8 @@ public class OverlayService extends AccessibilityService
         int icons = pk.size() + (Hub.live != null ? 1 : 0);
         icons = Math.min(icons, 4);
 
-        boolean notifNew = top != null && !seen.contains(sig(top));
+        // Do Not Disturb: a silenced notification only colours the ring, it never opens the capsule
+        boolean notifNew = top != null && !top.quiet && !seen.contains(top.sig());
         ring.setModel(lv, top, notifNew, count, icons,
                 sp.getBoolean(Prefs.SIDES, true), locked(),
                 sp.getInt(Prefs.LEFT, Prefs.LEFT_DEF),
