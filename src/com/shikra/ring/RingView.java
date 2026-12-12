@@ -261,7 +261,9 @@ final class RingView extends View {
             id = "S";
             text = String.valueOf(count);
         } else {
-            ic = icon(top.pkg);
+            // the sender's picture, like the iPhone's island; never on the lock screen (it tells who wrote)
+            ic = !locked && top.photo != null ? photo(top) : null;
+            if (ic == null) ic = icon(top.pkg);
             tint = top.color;
             id = "N" + top.key;
             if (locked) text = count > 1 ? count + " new" : "New";
@@ -381,7 +383,31 @@ final class RingView extends View {
     }
 
     /** Called on screen-off, so an app's updated icon shows up the next time. */
-    void clearIcons() { iconCache.clear(); minis.clear(); }
+    void clearIcons() { iconCache.clear(); minis.clear(); photos.clear(); }
+
+    private final Map<String, Drawable> photos = new HashMap<>();
+
+    /** A chat's picture as a round drawable, made once per notification; null if it cannot be loaded. */
+    Drawable photo(Hub.Item it) {
+        if (photos.containsKey(it.key)) return photos.get(it.key);
+        Drawable out = null;
+        try {
+            Drawable src = it.photo.loadDrawable(getContext());
+            if (src != null) {
+                int s = Math.round(44 * d);
+                android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bm);
+                android.graphics.Path circle = new android.graphics.Path();
+                circle.addCircle(s / 2f, s / 2f, s / 2f, android.graphics.Path.Direction.CW);
+                c.clipPath(circle);
+                src.setBounds(0, 0, s, s);
+                src.draw(c);
+                out = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+            }
+        } catch (Exception ignored) {}
+        photos.put(it.key, out);
+        return out;
+    }
 
     // small round app icons after the name
     private final java.util.List<String> others = new java.util.ArrayList<>();
@@ -412,7 +438,7 @@ final class RingView extends View {
     }
 
     /** Capsule text is drawn a bit lighter than the app colour so it reads on black. */
-    private static int lighten(int c) {
+    static int lighten(int c) {
         int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
         r = r + (255 - r) / 4; g = g + (255 - g) / 4; b = b + (255 - b) / 4;
         return 0xFF000000 | (r << 16) | (g << 8) | b;

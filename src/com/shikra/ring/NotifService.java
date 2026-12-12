@@ -176,6 +176,22 @@ public class NotifService extends NotificationListenerService {
             it.quiet = ranked && (!ranking.matchesInterruptionFilter()
                     || (ranking.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0);
             it.content = n.contentIntent;
+            // chats (MessagingStyle: WhatsApp, Telegram, Messages…): picture, last messages, group senders
+            android.os.Parcelable[] ms = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (ms != null || Notification.CATEGORY_MESSAGE.equals(n.category) || Notification.CATEGORY_EMAIL.equals(n.category))
+                it.photo = n.getLargeIcon();
+            if (ms != null) {
+                List<Notification.MessagingStyle.Message> list = Notification.MessagingStyle.Message.getMessagesFromBundleArray(ms);
+                it.msgCount = list.size();
+                it.group = ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+                for (int k = Math.max(0, list.size() - 3); k < list.size(); k++) {
+                    Notification.MessagingStyle.Message m = list.get(k);
+                    if (m.getText() == null) continue;
+                    android.app.Person p = m.getSenderPerson();
+                    String who = p == null ? null : (p.getName() == null ? "" : p.getName().toString());
+                    it.msgs.add(new String[]{who, m.getText().toString()});
+                }
+            }
             if (n.actions != null) {
                 for (Notification.Action a : n.actions) {
                     RemoteInput[] ri = a.getRemoteInputs();

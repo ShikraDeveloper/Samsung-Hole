@@ -221,8 +221,12 @@ final class PopupView extends LinearLayout {
             r.setPadding(dp(10), dp(8), dp(10), dp(8));
             r.setBackground(round(0xFF161A20, 16, 0));
             ImageView ic = new ImageView(getContext());
-            android.graphics.Bitmap bm = rowIcon(i.pkg);
-            if (bm != null) ic.setImageBitmap(bm);
+            android.graphics.drawable.Drawable ph = locked || i.photo == null ? null : svc.ring.photo(i);
+            if (ph != null) ic.setImageDrawable(ph.getConstantState().newDrawable());
+            else {
+                android.graphics.Bitmap bm = rowIcon(i.pkg);
+                if (bm != null) ic.setImageBitmap(bm);
+            }
             r.addView(ic, new LayoutParams(dp(30), dp(30)));
             LinearLayout txt = new LinearLayout(getContext());
             txt.setOrientation(VERTICAL);
@@ -241,6 +245,17 @@ final class PopupView extends LinearLayout {
             LayoutParams wl = wrap();
             wl.leftMargin = dp(8);
             r.addView(when, wl);
+            if (!locked && i.msgCount > 1) {
+                // how many messages wait in this chat
+                TextView n = tv(String.valueOf(i.msgCount), 11, 0xFF06080B, true);
+                n.setGravity(Gravity.CENTER);
+                n.setMinWidth(dp(18));
+                n.setPadding(dp(5), 0, dp(5), 0);
+                n.setBackground(round(i.color, 9, 0));
+                LayoutParams nl = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(18));
+                nl.leftMargin = dp(6);
+                r.addView(n, nl);
+            }
             r.setOnClickListener(v -> { pick = i.key; bind(false); });
             list.addView(r, top(list.getChildCount() == 0 ? 0 : 6));
         }
@@ -264,13 +279,21 @@ final class PopupView extends LinearLayout {
 
         LinearLayout who = row();
         String title = locked ? it.app : it.title; // the sender is private too, like Samsung's lock screen
-        TextView av = tv(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(), 15, 0xFF06080B, true);
-        av.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(it.color);
-        av.setBackground(circle);
-        who.addView(av, new LayoutParams(dp(38), dp(38)));
+        android.graphics.drawable.Drawable ph = locked || it.photo == null ? null : svc.ring.photo(it);
+        if (ph != null) {
+            // the sender's or group's picture
+            ImageView av = new ImageView(getContext());
+            av.setImageDrawable(ph.getConstantState().newDrawable());
+            who.addView(av, new LayoutParams(dp(38), dp(38)));
+        } else {
+            TextView av = tv(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(), 15, 0xFF06080B, true);
+            av.setGravity(Gravity.CENTER);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(it.color);
+            av.setBackground(circle);
+            who.addView(av, new LayoutParams(dp(38), dp(38)));
+        }
         TextView t = tv(title, 15, 0xFFF1F3F5, true);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -279,8 +302,18 @@ final class PopupView extends LinearLayout {
 
         final LinearLayout chat = new LinearLayout(getContext());
         chat.setOrientation(VERTICAL);
-        addBubble(chat, locked ? "Unlock to read" : it.text, false);
         List<String> mine = locked ? null : svc.sent.get(it.key);
+        if (locked || it.msgs.isEmpty()) addBubble(chat, locked ? "Unlock to read" : it.text, false);
+        else for (String[] m : it.msgs) {
+            // a chat: its last messages; in a group each names its sender; null sender = the user's own
+            if (m[0] == null) { addBubble(chat, m[1], true); if (mine != null) mine.remove(m[1]); continue; }
+            if (!it.group || m[0].isEmpty()) { addBubble(chat, m[1], false); continue; }
+            android.text.SpannableString s = new android.text.SpannableString(m[0] + "\n" + m[1]);
+            s.setSpan(new android.text.style.ForegroundColorSpan(RingView.lighten(it.color)), 0, m[0].length(), 0);
+            s.setSpan(new android.text.style.RelativeSizeSpan(0.8f), 0, m[0].length(), 0);
+            addBubble(chat, s, false);
+        }
+        // replies sent from here that the app has not yet put into its own messages
         if (mine != null) for (String s : mine) addBubble(chat, s, true);
         addView(chat, top(10));
 
@@ -355,8 +388,8 @@ final class PopupView extends LinearLayout {
         addView(open, top(4));
     }
 
-    private void addBubble(LinearLayout chat, String text, boolean mine) {
-        if (text == null || text.isEmpty()) return;
+    private void addBubble(LinearLayout chat, CharSequence text, boolean mine) {
+        if (text == null || text.length() == 0) return;
         TextView b = tv(mine ? text + "  ✓✓" : text, 14, 0xFFE8EAED, false);
         b.setMaxLines(mine ? 3 : 6);
         b.setEllipsize(TextUtils.TruncateAt.END);

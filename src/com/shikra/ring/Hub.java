@@ -47,6 +47,14 @@ final class Hub {
         boolean quiet;
         /** A one-time code found in the message, or null. */
         String otp;
+        /** Chats and mail: the sender's or group's picture, loaded when drawn; null if none. */
+        android.graphics.drawable.Icon photo;
+        /** Chats: the last messages, oldest first, each {sender, text}; sender null = the user. Empty if not a chat. */
+        List<String[]> msgs = new ArrayList<>();
+        /** Chats: how many messages the notification holds (unread, for WhatsApp); 0 if not a chat. */
+        int msgCount;
+        /** Chats: a group, so each bubble names its sender. */
+        boolean group;
 
         /** Changes for a new message, not for a silent re-post; used for "fresh" and for "seen". */
         String sig() { return key + "|" + when + "|" + text; }
