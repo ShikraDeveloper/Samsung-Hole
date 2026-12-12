@@ -220,7 +220,8 @@ final class RingView extends View {
 
         tp.setColor(lighten(tint));
         // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
-        Drawable ni = live != null && top != null && notifNew ? icon(top.pkg) : null;
+        // not beside a brief system flash: it is gone in 1.8 s, and its short text needs the room
+        Drawable ni = live != null && live.type != Hub.SYSTEM && top != null && notifNew ? icon(top.pkg) : null;
         float br = h2 - 3 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
         float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
