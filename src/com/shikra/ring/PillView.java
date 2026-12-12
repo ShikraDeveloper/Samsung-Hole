@@ -33,7 +33,9 @@ final class PillView extends View {
     private float cx, cy, holeR;
 
     private Drawable icon;
-    private String app = "", title = "", text = "";
+    // cut to width once per show, not on every animation frame
+    private CharSequence app = "", title = "", text = "", now = "now";
+    private final Paint.FontMetrics fm = new Paint.FontMetrics();
     private float t; // 0 = inside the hole, 1 = fully open
     private ValueAnimator anim;
     private Runnable onGone;
@@ -73,9 +75,11 @@ final class PillView extends View {
     /** Opens (or, if already open, refreshes the text and restarts the timer). */
     void show(Drawable icon, String app, String title, String text, Runnable onGone) {
         this.icon = icon;
-        this.app = app == null ? "" : app;
-        this.title = title == null ? "" : title;
-        this.text = text == null ? "" : text.replace('\n', ' ');
+        float left = full.left + 16 * d, appX = left + 22 * d + 8 * d, maxW = full.width() - 32 * d;
+        float appMax = cx - holeR - 10 * d - appX;
+        this.app = appMax > 20 * d ? cut(app, appP, appMax) : "";
+        this.title = cut(title, titleP, maxW);
+        this.text = cut(text == null ? null : text.replace('\n', ' '), textP, maxW);
         this.onGone = onGone;
         removeCallbacks(collapse);
         if (t < 1f) animateTo(1f, 480, new OvershootInterpolator(1.1f), null);
@@ -131,29 +135,27 @@ final class PillView extends View {
             icon.draw(c);
         }
         appP.setAlpha(alpha);
-        float appX = left + iconS + 8 * d;
-        float appMax = cx - holeR - 10 * d - appX;
-        if (appMax > 20 * d) drawLine(c, app, appP, appX, cy, appMax);
-        String now = "now";
-        float nowW = appP.measureText(now);
-        drawLine(c, now, appP, full.right - 18 * d - nowW, cy, nowW);
+        drawLine(c, app, appP, left + iconS + 8 * d, cy);
+        drawLine(c, now, appP, full.right - 18 * d - appP.measureText("now"), cy);
 
         // below the hole: sender and message
-        float maxW = full.width() - 32 * d;
         float y1 = cy + holeR + 8 * d + 10 * d;
         titleP.setAlpha(alpha);
-        drawLine(c, title, titleP, left, y1, maxW);
+        drawLine(c, title, titleP, left, y1);
         textP.setAlpha((int) (alpha * 0.92f));
-        drawLine(c, text, textP, left, y1 + 21 * d, maxW);
+        drawLine(c, text, textP, left, y1 + 21 * d);
         c.restore();
     }
 
-    /** One line of text, vertically centred on y, cut with "…" to maxW. */
-    private static void drawLine(Canvas c, String s, TextPaint p, float x, float y, float maxW) {
-        if (s.isEmpty()) return;
-        CharSequence e = TextUtils.ellipsize(s, p, maxW, TextUtils.TruncateAt.END);
-        Paint.FontMetrics fm = p.getFontMetrics();
-        c.drawText(e, 0, e.length(), x, y - (fm.ascent + fm.descent) / 2f, p);
+    private static CharSequence cut(String s, TextPaint p, float maxW) {
+        return s == null || s.isEmpty() ? "" : TextUtils.ellipsize(s, p, maxW, TextUtils.TruncateAt.END);
+    }
+
+    /** One line of text, vertically centred on y. */
+    private void drawLine(Canvas c, CharSequence s, TextPaint p, float x, float y) {
+        if (s.length() == 0) return;
+        p.getFontMetrics(fm);
+        c.drawText(s, 0, s.length(), x, y - (fm.ascent + fm.descent) / 2f, p);
     }
 
     private float lerp(float a, float b) { return a + (b - a) * t; }

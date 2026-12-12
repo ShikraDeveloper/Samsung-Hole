@@ -69,6 +69,7 @@ public class OverlayService extends AccessibilityService
     private int screenW, barH;
     private float cx, cy, holeR;
     private long popupClosedAt;
+    private boolean popupClosing;
     /** Notifications already looked at (card opened, phone unlocked, swiped aside): the capsule stays small for them. */
     private Set<String> seen = new HashSet<>();
     /** The app in front; its own notifications do not open the island while you are in it. */
@@ -492,7 +493,7 @@ public class OverlayService extends AccessibilityService
             pillAdded = addView(pill, p);
             if (!pillAdded) return;
         }
-        ring.setAlpha(0f);
+        ring.animate().alpha(0f).setDuration(120).start();
         pillKey = it.key;
         pill.show(icon, it.app, lk ? it.app : it.title,
                 lk ? "New message" : it.text,
@@ -502,7 +503,7 @@ public class OverlayService extends AccessibilityService
     private void hidePill() {
         pillKey = null;
         if (pill != null) pill.cancel();
-        if (ring != null) ring.setAlpha(1f);
+        if (ring != null) ring.animate().alpha(1f).setDuration(220).start();
         if (!pillAdded) return;
         removeView(pill, true);
         pillAdded = false;
@@ -511,7 +512,7 @@ public class OverlayService extends AccessibilityService
     // ---------------- popup ----------------
 
     private void togglePopup() {
-        if (popupAdded) { hidePopup(); return; }
+        if (popupAdded) { closePopup(); return; }
         // the outside-touch that closed it was this same tap
         if (SystemClock.uptimeMillis() - popupClosedAt < 350) return;
         if (Hub.currentLive() == null && Hub.top() == null) return;
@@ -558,7 +559,18 @@ public class OverlayService extends AccessibilityService
         return km != null && km.isKeyguardLocked();
     }
 
+    /** Closed by the user (tap, ✕, back, swipe, outside): it shrinks into the capsule first. */
+    void closePopup() {
+        if (!popupAdded || popupClosing) return;
+        popupClosing = true;
+        popupClosedAt = SystemClock.uptimeMillis(); // the outside tap that closed it must not reopen it
+        popup.collapse(this::hidePopup);
+    }
+
+    /** Closed at once: screen off, rotation, an app opening. */
     void hidePopup() {
+        popupClosing = false;
+        if (popup != null) popup.stopAnim();
         if (!popupAdded) return;
         removeView(popup, true);
         popupAdded = false;

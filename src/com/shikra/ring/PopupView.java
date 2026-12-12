@@ -45,6 +45,7 @@ final class PopupView extends LinearLayout {
     private TextView playBtn;
     private boolean locked;
     private ValueAnimator revealAnim;
+    private float revealK = 1f, pivotX, capW, capH; // the outline between capsule (0) and card (1)
     private float swipeY0 = -1; // where a touch on the header started; -1: not on the header
 
     PopupView(OverlayService svc) {
@@ -135,7 +136,7 @@ final class PopupView extends LinearLayout {
         close.setGravity(Gravity.CENTER);
         close.setBackground(round(0xFF23272E, 16, 0));
         close.setContentDescription("Close");
-        close.setOnClickListener(v -> svc.hidePopup());
+        close.setOnClickListener(v -> svc.closePopup());
         h.addView(close, new LayoutParams(dp(32), dp(32)));
         addView(h, top(0));
     }
@@ -315,7 +316,7 @@ final class PopupView extends LinearLayout {
             n++;
         }
         TextView dismiss = button("Dismiss", 0xFF2E3136, 0xFFF1F3F5);
-        dismiss.setOnClickListener(v -> { svc.dismiss(it); svc.hidePopup(); });
+        dismiss.setOnClickListener(v -> { svc.dismiss(it); svc.closePopup(); });
         acts.addView(dismiss, weight(n == 0 ? 0 : 8));
         addView(acts, top(10));
 
@@ -421,33 +422,63 @@ final class PopupView extends LinearLayout {
      * and springs out to the full card. Content is clipped, never scaled, so text does not squash.
      */
     void reveal(float pivotX, float capW, float capH) {
-        // a card closed and reopened mid-animation: the old run must not reset this one's outline when it ends
-        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
-        final float[] k = {0f};
-        final float radius = 26 * d;
+        this.pivotX = pivotX;
+        this.capW = capW;
+        this.capH = capH;
+        shapedOutline();
+        revealK = 0f;
+        setAlpha(0f);
+        animateOutline(1f, 420, new OvershootInterpolator(0.9f), () -> {
+            setClipToOutline(false);
+            setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        });
+    }
+
+    /** Outline between the capsule (revealK 0) and the full card (1); the card is clipped to it. */
+    private void shapedOutline() {
         setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) {
-                float f = k[0], w = v.getWidth(), h = v.getHeight();
-                o.setRoundRect(Math.round(pivotX - capW / 2 + (0 - (pivotX - capW / 2)) * f), 0,
-                        Math.round(pivotX + capW / 2 + (w - (pivotX + capW / 2)) * f),
-                        Math.round(capH + (h - capH) * f), capH / 2 + (radius - capH / 2) * f);
+                float f = revealK, w = v.getWidth(), h = v.getHeight(), l0 = PopupView.this.pivotX - PopupView.this.capW / 2;
+                float r0 = PopupView.this.pivotX + PopupView.this.capW / 2, c = PopupView.this.capH;
+                o.setRoundRect(Math.round(l0 + (0 - l0) * f), 0, Math.round(r0 + (w - r0) * f),
+                        Math.round(c + (h - c) * f), c / 2 + (26 * d - c / 2) * f);
             }
         });
         setClipToOutline(true);
-        setAlpha(0f);
-        ValueAnimator a = revealAnim = ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(420);
-        a.setInterpolator(new OvershootInterpolator(0.9f));
+    }
+
+    /** Closing: the card draws back up into the capsule, then end runs (removes the window). */
+    void collapse(Runnable end) {
+        if (pivotX == 0 && capW == 0) { end.run(); return; } // never revealed: nothing to shrink to
+        shapedOutline();
+        revealK = 1f;
+        setAlpha(1f);
+        animateOutline(0f, 220, new android.view.animation.AccelerateInterpolator(1.5f), end);
+    }
+
+    void stopAnim() {
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
+        revealK = 1f;
+        setAlpha(1f);
+        setClipToOutline(false);
+        setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+    }
+
+    private void animateOutline(float to, long ms, android.animation.TimeInterpolator in, Runnable end) {
+        // a run still going (closed and reopened fast) must not reset this one's outline when it ends
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
+        ValueAnimator a = revealAnim = ValueAnimator.ofFloat(revealK, to);
+        a.setDuration(ms);
+        a.setInterpolator(in);
         a.addUpdateListener(an -> {
-            k[0] = (float) an.getAnimatedValue();
-            setAlpha(Math.min(1f, k[0] * 3f));
+            revealK = (float) an.getAnimatedValue();
+            setAlpha(Math.max(0f, Math.min(1f, revealK * 3f)));
             invalidateOutline();
         });
         a.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator an) {
-                setClipToOutline(false);
-                setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-                setAlpha(1f);
+                setAlpha(to > 0 ? 1f : 0f);
+                if (end != null) end.run();
             }
         });
         a.start();
@@ -457,7 +488,7 @@ final class PopupView extends LinearLayout {
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_OUTSIDE) {
             hideKeyboard();
-            svc.hidePopup();
+            svc.closePopup();
             return true;
         }
         // swipe up from the header puts the card back into the hole (the list below scrolls instead)
@@ -465,7 +496,7 @@ final class PopupView extends LinearLayout {
         else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && swipeY0 >= 0 && swipeY0 - ev.getY() > dp(40)) {
             swipeY0 = -1;
             hideKeyboard();
-            svc.hidePopup();
+            svc.closePopup();
             return true;
         }
         return super.dispatchTouchEvent(ev);
@@ -474,7 +505,7 @@ final class PopupView extends LinearLayout {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (e.getAction() == KeyEvent.ACTION_UP) { hideKeyboard(); svc.hidePopup(); }
+            if (e.getAction() == KeyEvent.ACTION_UP) { hideKeyboard(); svc.closePopup(); }
             return true;
         }
         return super.dispatchKeyEvent(e);

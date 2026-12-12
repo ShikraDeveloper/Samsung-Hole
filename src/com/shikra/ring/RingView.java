@@ -46,6 +46,8 @@ final class RingView extends View {
     private float leftReserve, rightReserve, extra;
 
     private float glowAlpha = 0.55f;
+    private int shaderColor;
+    private float shaderOuter, shaderCx;
     private float ledT = -1f; // 0..1 while the LED effect runs, -1 otherwise
     private int ledStyle;
     private ValueAnimator anim;
@@ -150,10 +152,13 @@ final class RingView extends View {
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
             float outer = rr + (sides ? 4.5f : 10) * d; // with the capsule, keep the glow inside it
-            int a = Math.min(255, (int) (210 * glowAlpha * led));
-            glow.setShader(new RadialGradient(cx, cy, outer,
-                    new int[]{0x00000000, 0x00000000, (glowColor & 0x00FFFFFF) | (a << 24), 0x00000000},
-                    new float[]{0f, (rr - 1.5f * d) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
+            if (glowColor != shaderColor || outer != shaderOuter || cx != shaderCx) {
+                shaderColor = glowColor; shaderOuter = outer; shaderCx = cx;
+                glow.setShader(new RadialGradient(cx, cy, outer,
+                        new int[]{0x00000000, 0x00000000, glowColor | 0xFF000000, 0x00000000},
+                        new float[]{0f, (rr - 1.5f * d) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
+            }
+            glow.setAlpha(Math.min(255, (int) (210 * glowAlpha * led)));
             c.drawCircle(cx, cy, outer, glow);
         }
 
@@ -187,30 +192,69 @@ final class RingView extends View {
 
     }
 
+    // capsule morph: it slides from its old shape to the new one instead of jumping
+    private final RectF goal = new RectF(), from = new RectF(), shown = new RectF(), circle = new RectF();
+    private float morph = 1f;
+    private ValueAnimator morphAnim;
+    private String shownId = "";
+    private float contentFrom = 1f; // content alpha at the morph's start (fades in only for a new item)
+    // ellipsize once per text change, not every frame
+    private String lastText;
+    private float lastAvail = -1;
+    private CharSequence lastCut = "";
+    private final Paint.FontMetrics fm = new Paint.FontMetrics();
+
+    private void morphTo(RectF to, boolean newItem) {
+        if (shown.isEmpty()) from.set(circle); else from.set(shown);
+        goal.set(to);
+        contentFrom = newItem ? 0f : 1f;
+        if (morphAnim != null) morphAnim.cancel();
+        morph = 0f;
+        morphAnim = ValueAnimator.ofFloat(0f, 1f);
+        morphAnim.setDuration(380);
+        morphAnim.setInterpolator(new android.view.animation.OvershootInterpolator(0.9f)); // one soft bounce
+        morphAnim.addUpdateListener(an -> { morph = (float) an.getAnimatedValue(); invalidate(); });
+        morphAnim.start();
+    }
+
     /**
      * iPhone-style compact island: a black capsule around the hole, the app's icon on the left,
      * the sender (or a live value such as 1:23 or 85%) on the right. Sized to what the status bar leaves free.
      */
     private void drawCompact(Canvas c, float rr) {
+        float h2 = rr + 5 * d, pad = 8 * d, iconS = 18 * d;
+        circle.set(cx - h2, cy - h2, cx + h2, cy + h2);
         // looked-at notifications: just the ring, like the iPhone keeps them out of the island
-        if (live == null && !notifNew) { box.setEmpty(); return; }
+        if (live == null && !notifNew) {
+            box.setEmpty();
+            if (!goal.isEmpty()) { morphTo(circle, false); goal.setEmpty(); }
+            if (!shown.isEmpty()) {
+                // shrinking back into the ring
+                float f = Math.min(1f, morph);
+                shown.set(lerp(from.left, circle.left, f), circle.top, lerp(from.right, circle.right, f), circle.bottom);
+                if (morph >= 1f) shown.setEmpty();
+                else c.drawRoundRect(shown, h2, h2, pill);
+            }
+            return;
+        }
         Drawable ic;
-        String text, badge = "";
+        String text, badge = "", id;
         int tint;
         if (live != null) {
             ic = live.icon != 0 ? symbol(live.icon, live.color) : icon(live.pkg);
             text = Hub.rightText(live);
             tint = live.color;
+            id = "L" + live.type + live.key + live.label;
         } else {
             ic = icon(top.pkg);
             tint = top.color;
+            id = "N" + top.key;
             if (locked) text = count > 1 ? count + " new" : "New";
             else {
                 text = top.title;
                 if (count > 1) badge = "+" + (count - 1);
             }
         }
-        float h2 = rr + 5 * d, pad = 8 * d, iconS = 18 * d;
         float minL = leftReserve + icons * 17 * d, maxR = width - rightReserve;
 
         float left = cx - h2, right = cx + h2;
@@ -226,34 +270,57 @@ final class RingView extends View {
         float textX = cx + rr + pad;
         float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
         float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw - (ni != null ? bGap + 2 * br : 0);
-        CharSequence t = avail >= 16 * d ? TextUtils.ellipsize(text, tp, avail, TextUtils.TruncateAt.END) : "";
+        if (!text.equals(lastText) || avail != lastAvail) {
+            lastText = text;
+            lastAvail = avail;
+            lastCut = avail >= 16 * d ? TextUtils.ellipsize(text, tp, avail, TextUtils.TruncateAt.END) : "";
+        }
+        CharSequence t = lastCut;
         float textW = t.length() == 0 ? 0 : tp.measureText(t, 0, t.length());
         if (textW > 0) right = textX + textW + bw + pad + 2 * d;
 
+        // new target shape: slide there; a different item also fades its content in
         box.set(left, cy - h2, right, cy + h2);
-        c.drawRoundRect(box, h2, h2, pill);
+        if (!box.equals(goal)) {
+            boolean newItem = !id.equals(shownId);
+            shownId = id;
+            morphTo(box, newItem);
+        }
+        float f = morph;
+        shown.set(lerp(from.left, goal.left, f), goal.top, lerp(from.right, goal.right, f), goal.bottom);
+        c.drawRoundRect(shown, h2, h2, pill);
 
-        Paint.FontMetrics fm = tp.getFontMetrics();
+        float ca = contentFrom + (1f - contentFrom) * Math.max(0f, Math.min(1f, (morph - 0.35f) / 0.65f));
+        int alpha = (int) (255 * ca);
+        c.save();
+        c.clipRect(shown);
+        tp.getFontMetrics(fm);
         float y = cy - (fm.ascent + fm.descent) / 2f;
         if (showIcon) {
-            ic.setAlpha(255);
+            ic.setAlpha(alpha);
             ic.setBounds((int) iconX, (int) (cy - iconS / 2), (int) (iconX + iconS), (int) (cy + iconS / 2));
             ic.draw(c);
         }
         if (textW > 0) {
+            tp.setAlpha(alpha);
             c.drawText(t, 0, t.length(), textX, y, tp);
-            if (bw > 0) c.drawText(badge, textX + textW + 5 * d, y, sub);
+            if (bw > 0) { sub.setAlpha(alpha); c.drawText(badge, textX + textW + 5 * d, y, sub); }
         }
+        c.restore();
 
-        float bx = right + bGap + br;
-        if (ni != null && bx + br <= maxR + pad) {
+        float bx = shown.right + bGap + br;
+        if (ni != null && box.right + bGap + 2 * br <= maxR + pad) {
+            pill.setAlpha(alpha);
             c.drawCircle(bx, cy, br, pill);
-            ni.setAlpha(255);
+            pill.setAlpha(255);
+            ni.setAlpha(alpha);
             ni.setBounds((int) (bx - iconS / 2), (int) (cy - iconS / 2), (int) (bx + iconS / 2), (int) (cy + iconS / 2));
             ni.draw(c);
-            box.right = bx + br; // the tap window covers the circle too
+            box.right = box.right + bGap + 2 * br; // the tap window covers the circle too
         }
     }
+
+    private static float lerp(float a, float b, float f) { return a + (b - a) * f; }
 
     /** Shared with the island; both set bounds and alpha right before they draw it. */
     Drawable icon(String pkg) {
