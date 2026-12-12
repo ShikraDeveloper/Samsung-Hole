@@ -176,9 +176,12 @@ final class RingView extends View {
         if (showIcon) left = iconX - pad;
 
         tp.setColor(lighten(tint));
+        // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
+        Drawable ni = live != null && top != null && notifNew ? icon(top.pkg) : null;
+        float br = h2 - 3 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
         float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
-        float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw;
+        float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw - (ni != null ? bGap + 2 * br : 0);
         CharSequence t = avail >= 16 * d ? TextUtils.ellipsize(text, tp, avail, TextUtils.TruncateAt.END) : "";
         float textW = t.length() == 0 ? 0 : tp.measureText(t, 0, t.length());
         if (textW > 0) right = textX + textW + bw + pad + 2 * d;
@@ -200,15 +203,13 @@ final class RingView extends View {
             if (bw > 0) c.drawText(badge, textX + textW + 5 * d, y, sub);
         }
 
-        // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
-        Drawable ni = live != null && top != null && notifNew ? icon(top.pkg) : null;
-        float bx = right + 6 * d + h2;
-        if (ni != null && bx + h2 <= maxR) {
-            c.drawCircle(bx, cy, h2, pill);
+        float bx = right + bGap + br;
+        if (ni != null && bx + br <= maxR + pad) {
+            c.drawCircle(bx, cy, br, pill);
             ni.setAlpha(255);
             ni.setBounds((int) (bx - iconS / 2), (int) (cy - iconS / 2), (int) (bx + iconS / 2), (int) (cy + iconS / 2));
             ni.draw(c);
-            box.right = bx + h2; // the tap window covers the circle too
+            box.right = bx + br; // the tap window covers the circle too
         }
     }
 
