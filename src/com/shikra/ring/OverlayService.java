@@ -57,7 +57,7 @@ public class OverlayService extends AccessibilityService
 
     private WindowManager wm;
     private SharedPreferences sp;
-    private RingView ring;
+    RingView ring;
     private View tap;
     private PopupView popup;
     private PillView pill;
@@ -516,10 +516,8 @@ public class OverlayService extends AccessibilityService
         // the outside-touch that closed it was this same tap
         if (SystemClock.uptimeMillis() - popupClosedAt < 350) return;
         if (Hub.currentLive() == null && Hub.top() == null) return;
-        long T0 = System.nanoTime(); // TIMING-TEMP
         if (popup == null) popup = new PopupView(this);
         popup.bind(true);
-        long T1 = System.nanoTime(); // TIMING-TEMP
         WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
         p.width = screenW - (int) (24 * density);
@@ -530,16 +528,13 @@ public class OverlayService extends AccessibilityService
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
         p.windowAnimations = 0;
         popupAdded = addView(popup, p);
-        long T2 = System.nanoTime(); // TIMING-TEMP
         if (!popupAdded) return;
         // grow out of the capsule: start at its size, under the hole
         RectF b = ring.box;
         float capH = b.isEmpty() ? 2 * holeR + 10 * density : b.height();
         popup.reveal(cx - (screenW - p.width) / 2f, b.isEmpty() ? capH : b.width(), capH);
         if (needsTick()) popup.tick();
-        long T3 = System.nanoTime(); // TIMING-TEMP
         markSeen();
-        Log.i("ShikraTime", "bind " + (T1 - T0) / 1000 + " add " + (T2 - T1) / 1000 + " reveal " + (T3 - T2) / 1000 + " seen " + (System.nanoTime() - T3) / 1000); // TIMING-TEMP
     }
 
     /** Long-press opens the app straight away, like a tap on the Dynamic Island; nothing to open: the card. */

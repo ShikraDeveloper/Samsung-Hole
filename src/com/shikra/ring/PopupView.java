@@ -142,9 +142,6 @@ final class PopupView extends LinearLayout {
     }
 
     /** Rebuilds only when what it shows changed, so typing a reply is never interrupted. */
-    @Override protected void onMeasure(int w, int h) { long t = System.nanoTime(); super.onMeasure(w, h); android.util.Log.i("ShikraTime", "measure " + (System.nanoTime() - t) / 1000); } // TIMING-TEMP
-    @Override protected void onLayout(boolean c, int l, int t, int r, int b) { long n = System.nanoTime(); super.onLayout(c, l, t, r, b); android.util.Log.i("ShikraTime", "layout " + (System.nanoTime() - n) / 1000); } // TIMING-TEMP
-    @Override public void onWindowFocusChanged(boolean f) { long n = System.nanoTime(); super.onWindowFocusChanged(f); android.util.Log.i("ShikraTime", "focus " + f + " " + (System.nanoTime() - n) / 1000); } // TIMING-TEMP
 
     void bind(boolean force) {
         if (force) pick = null; // a fresh open starts at the newest
@@ -198,7 +195,9 @@ final class PopupView extends LinearLayout {
             r.setPadding(dp(10), dp(8), dp(10), dp(8));
             r.setBackground(round(0xFF161A20, 16, 0));
             ImageView ic = new ImageView(getContext());
-            try { ic.setImageDrawable(getContext().getPackageManager().getApplicationIcon(i.pkg)); } catch (Exception ignored) {}
+            // the ring's cached icon, as its own copy: loading it from the package manager per row per open was the slow part
+            android.graphics.drawable.Drawable d = svc.ring.icon(i.pkg);
+            if (d != null && d.getConstantState() != null) ic.setImageDrawable(d.getConstantState().newDrawable());
             r.addView(ic, new LayoutParams(dp(30), dp(30)));
             LinearLayout txt = new LinearLayout(getContext());
             txt.setOrientation(VERTICAL);
@@ -432,10 +431,28 @@ final class PopupView extends LinearLayout {
         shapedOutline();
         revealK = 0f;
         setAlpha(0f);
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
+        // the new window's first layout and its focus (the keyboard service) stall the main thread for
+        // ~30 ms; an animation running then skips frames, so it starts once the window has focus
+        removeCallbacks(startReveal);
+        revealPending = true;
+        postDelayed(startReveal, 150); // in case focus never comes
+    }
+
+    private boolean revealPending;
+    private final Runnable startReveal = () -> {
+        if (!revealPending) return;
+        revealPending = false;
         animateOutline(1f, 420, new OvershootInterpolator(0.9f), () -> {
             setClipToOutline(false);
             setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         });
+    };
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && revealPending) { removeCallbacks(startReveal); post(startReveal); }
     }
 
     /** Outline between the capsule (revealK 0) and the full card (1); the card is clipped to it. */
@@ -454,6 +471,7 @@ final class PopupView extends LinearLayout {
     /** Closing: the card draws back up into the capsule, then end runs (removes the window). */
     void collapse(Runnable end) {
         if (pivotX == 0 && capW == 0) { end.run(); return; } // never revealed: nothing to shrink to
+        if (revealPending) { revealPending = false; removeCallbacks(startReveal); end.run(); return; } // never shown
         shapedOutline();
         revealK = 1f;
         setAlpha(1f);
@@ -461,6 +479,8 @@ final class PopupView extends LinearLayout {
     }
 
     void stopAnim() {
+        revealPending = false;
+        removeCallbacks(startReveal);
         if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
         setLayerType(LAYER_TYPE_NONE, null);
         revealK = 1f;
