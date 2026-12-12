@@ -9,6 +9,9 @@ final class Prefs {
     static final String SIDES = "sides", PULSE = "pulse", LEFT = "left", RIGHT = "right", EXTRA = "extra";
     /** True while the user has the accessibility service on; false once they turn it off. */
     static final String WANTED = "a11yWanted";
+    /** How the ring blinks when the phone wakes with unseen notifications: 0 breathe, 1 blink, 2 chase, 3 dot. */
+    static final String LED = "led";
+    static final int LED_DEF = 2;
     /** Space kept free for the clock (left) and the system icons (right), in dp. */
     static final int LEFT_DEF = 64, RIGHT_DEF = 96, EXTRA_DEF = 1;
 

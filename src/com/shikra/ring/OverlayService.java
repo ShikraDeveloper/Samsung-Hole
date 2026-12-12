@@ -93,7 +93,7 @@ public class OverlayService extends AccessibilityService
                 screenOn = true;
                 refresh(false);
                 // waking the phone shows missed notifications the way an LED did; only while the screen is on
-                if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink();
+                if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink(sp.getInt(Prefs.LED, Prefs.LED_DEF));
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
                 markSeen(); // the lock screen already showed them; also rebinds an open card with the hidden text
@@ -352,7 +352,10 @@ public class OverlayService extends AccessibilityService
     public void onHubChanged(boolean fresh) { refresh(fresh); }
 
     @Override
-    public void onSharedPreferenceChanged(SharedPreferences s, String key) { refresh(false); }
+    public void onSharedPreferenceChanged(SharedPreferences s, String key) {
+        refresh(false);
+        if (Prefs.LED.equals(key)) ring.blink(s.getInt(key, Prefs.LED_DEF)); // preview the style just picked
+    }
 
     private void refresh(boolean fresh) {
         if (ring == null) return;

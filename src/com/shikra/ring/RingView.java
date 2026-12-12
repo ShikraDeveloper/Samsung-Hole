@@ -24,6 +24,7 @@ final class RingView extends View {
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ledDot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint sub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF oval = new RectF(), drawn = new RectF();
@@ -43,7 +44,9 @@ final class RingView extends View {
     private boolean sides = true, locked, notifNew;
     private float leftReserve, rightReserve, extra;
 
-    private float glowAlpha = 0.55f, led = 1f;
+    private float glowAlpha = 0.55f;
+    private float ledT = -1f; // 0..1 while the LED effect runs, -1 otherwise
+    private int ledStyle;
     private ValueAnimator anim;
 
     RingView(Context c) {
@@ -102,17 +105,16 @@ final class RingView extends View {
         anim.start();
     }
 
-    /** Like an old notification LED: the ring fades out and in four times, slowly, then stays on. */
-    void blink() {
+    /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot. */
+    void blink(int style) {
         stopAnim();
-        anim = ValueAnimator.ofFloat(1f, 0.08f);
-        anim.setDuration(700);
-        anim.setRepeatMode(ValueAnimator.REVERSE);
-        anim.setRepeatCount(7);
-        anim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-        anim.addUpdateListener(a -> { led = (float) a.getAnimatedValue(); glowAlpha = led; invalidate(); });
+        ledStyle = style;
+        anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(5600);
+        anim.setInterpolator(new android.view.animation.LinearInterpolator());
+        anim.addUpdateListener(a -> { ledT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(android.animation.Animator a) { led = 1f; glowAlpha = 0.55f; invalidate(); }
+            @Override public void onAnimationEnd(android.animation.Animator a) { ledT = -1f; invalidate(); }
         });
         anim.start();
     }
@@ -120,7 +122,7 @@ final class RingView extends View {
     void stopAnim() {
         if (anim != null) { anim.cancel(); anim = null; }
         glowAlpha = 0.55f;
-        led = 1f;
+        ledT = -1f;
     }
 
     @Override
@@ -129,6 +131,15 @@ final class RingView extends View {
         float rr = holeR + 1.3f * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
         if (sides) drawCompact(c, rr);
         else box.setEmpty();
+
+        // LED effect: four slow cycles; breathe and blink dim the whole ring, chase and dot leave it dim or as is
+        float led = 1f;
+        if (ledT >= 0f) {
+            float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT); // 1 at the start of each cycle
+            if (ledStyle == 0) led = 0.08f + 0.92f * wave;
+            else if (ledStyle == 1) led = ((int) (ledT * 8)) % 2 == 0 ? 1f : 0.08f;
+            else if (ledStyle == 2) led = 0.2f;
+        }
         // capsule moved or resized: move the tap window after this frame, not during it
         if (!box.equals(drawn)) { drawn.set(box); if (onBoxChanged != null) post(onBoxChanged); }
 
@@ -138,7 +149,7 @@ final class RingView extends View {
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
             float outer = rr + (sides ? 4.5f : 10) * d; // with the capsule, keep the glow inside it
-            int a = Math.min(255, (int) (210 * glowAlpha));
+            int a = Math.min(255, (int) (210 * glowAlpha * led));
             glow.setShader(new RadialGradient(cx, cy, outer,
                     new int[]{0x00000000, 0x00000000, (glowColor & 0x00FFFFFF) | (a << 24), 0x00000000},
                     new float[]{0f, (rr - 1.5f * d) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
@@ -156,6 +167,21 @@ final class RingView extends View {
             c.drawArc(oval, -90f, 360f * Math.max(0.02f, prog), false, ring);
         } else {
             c.drawCircle(cx, cy, rr, ring);
+        }
+
+        if (ledT >= 0f && ledStyle == 2) {
+            // chase: a quarter of the ring, full bright, runs round four times
+            ring.setAlpha(255);
+            oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
+            c.drawArc(oval, -90f + 360f * 4 * ledT, 90f, false, ring);
+        } else if (ledT >= 0f && ledStyle == 3) {
+            // dot: a small LED at the hole's upper right corner
+            float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT);
+            float off = (rr + 4 * d) * 0.7071f;
+            ledDot.setColor(ringColor);
+            ledDot.setAlpha((int) (255 * (0.1f + 0.9f * wave)));
+            ledDot.setShadowLayer(4 * d, 0, 0, ringColor);
+            c.drawCircle(cx + off, cy - off, 3.5f * d, ledDot);
         }
 
     }

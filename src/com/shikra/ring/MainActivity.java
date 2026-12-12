@@ -80,7 +80,8 @@ public class MainActivity extends Activity {
 
         col.addView(section("Look"));
         col.addView(toggle("Show the island beside the hole", Prefs.SIDES));
-        col.addView(toggle("Animate new notifications (pulse and island)", Prefs.PULSE));
+        col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE));
+        col.addView(ledPicker());
         col.addView(slider("Space kept for the clock (left)", Prefs.LEFT, Prefs.LEFT_DEF, 40, 160));
         col.addView(slider("Space kept for status icons (right)", Prefs.RIGHT, Prefs.RIGHT_DEF, 40, 180));
         col.addView(slider("Ring gap around the hole", Prefs.EXTRA, Prefs.EXTRA_DEF, 0, 8));
@@ -193,6 +194,47 @@ public class MainActivity extends Activity {
         s.setChecked(sp.getBoolean(key, true));
         s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(key, on).apply());
         return s;
+    }
+
+    /** LED style when the phone wakes with unseen notifications; picking one plays it on the ring. */
+    private LinearLayout ledPicker() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(8), 0, 0);
+        box.addView(text("LED style when you wake the phone", 14, 0xFFE8EAED, false));
+        LinearLayout row = new LinearLayout(this);
+        String[] names = {"Breathe", "Blink", "Chase", "Dot"};
+        TextView[] chips = new TextView[names.length];
+        for (int k = 0; k < names.length; k++) {
+            final int style = k;
+            TextView c = text(names[k], 13, 0xFFE8EAED, true);
+            c.setGravity(Gravity.CENTER);
+            c.setMinHeight(dp(40));
+            c.setOnClickListener(v -> {
+                sp.edit().putInt(Prefs.LED, style).apply();
+                paintChips(chips, style);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (k > 0) lp.leftMargin = dp(6);
+            row.addView(c, lp);
+            chips[k] = c;
+        }
+        paintChips(chips, sp.getInt(Prefs.LED, Prefs.LED_DEF));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = dp(8);
+        box.addView(row, rl);
+        return box;
+    }
+
+    private void paintChips(TextView[] chips, int on) {
+        for (int k = 0; k < chips.length; k++) {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(20 * d);
+            g.setColor(k == on ? 0xFFE8EAED : 0xFF23272E);
+            chips[k].setBackground(g);
+            chips[k].setTextColor(k == on ? 0xFF0E1116 : 0xFFE8EAED);
+        }
     }
 
     private LinearLayout slider(String label, String key, int def, int min, int max) {
