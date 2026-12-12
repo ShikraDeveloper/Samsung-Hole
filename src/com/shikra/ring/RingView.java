@@ -277,23 +277,18 @@ final class RingView extends View {
         Drawable ni = live != null && live.type != Hub.SYSTEM && top != null && notifNew ? icon(top.pkg) : null;
         float br = h2 - 3 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
-        // room after the name: up to three small overlapping app icons, then "+N" for the notifications they leave out;
-        // the name keeps about five letters first, so icons drop before the name does
-        float space = maxR - pad - textX - (ni != null ? bGap + 2 * br : 0);
-        float minName = text.length() <= 5 ? tp.measureText(text) : tp.measureText(text, 0, 5) + tp.measureText("\u2026");
-        int k = Math.min(3, others.size());
-        float bw, iw;
-        while (true) {
-            int left_ = 0;
-            if (live == null && !locked)
-                for (Hub.Item i : Hub.items) if (i != top && !others.subList(0, k).contains(i.pkg)) left_++;
-            badge = left_ > 0 ? "+" + left_ : "";
-            bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
-            iw = k == 0 ? 0 : 6 * d + miniS + (k - 1) * miniStep;
-            if (k == 0 || space - iw - bw >= minName) break;
-            k--;
-        }
-        float avail = Math.min(space - iw - bw, 100 * d);
+        // left of the app icon: up to three small overlapping icons of other apps, as far as the status bar leaves room
+        int k = 0;
+        if (showIcon) while (k < Math.min(3, others.size()) && iconX - 4 * d - (miniS + k * miniStep) - pad >= minL) k++;
+        float miniEnd = iconX - 4 * d; // right edge of the nearest small icon
+        if (k > 0) left = miniEnd - miniS - (k - 1) * miniStep - pad;
+        // "+N": the notifications not already shown as an icon
+        int rest = 0;
+        if (live == null && !locked)
+            for (Hub.Item i : Hub.items) if (i != top && !others.subList(0, k).contains(i.pkg)) rest++;
+        badge = rest > 0 ? "+" + rest : "";
+        float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
+        float avail = Math.min(maxR - pad, textX + 100 * d) - textX - bw - (ni != null ? bGap + 2 * br : 0);
         if (!text.equals(lastText) || avail != lastAvail) {
             lastText = text;
             lastAvail = avail;
@@ -301,8 +296,7 @@ final class RingView extends View {
         }
         CharSequence t = lastCut;
         float textW = t.length() == 0 ? 0 : tp.measureText(t, 0, t.length());
-        if (textW > 0) right = textX + textW + iw + bw + pad + 2 * d;
-        else k = 0;
+        if (textW > 0) right = textX + textW + bw + pad + 2 * d;
 
         // new target shape: slide there; a different item also fades its content in
         box.set(left, cy - h2, right, cy + h2);
@@ -324,6 +318,13 @@ final class RingView extends View {
         c.clipRect(shown);
         tp.getFontMetrics(fm);
         float y = cy - (fm.ascent + fm.descent) / 2f;
+        // farthest first, so the newest app's small icon sits on top, next to the big one
+        for (int j = k - 1; j >= 0; j--) {
+            android.graphics.Bitmap m = mini(others.get(j));
+            float mx = miniEnd - miniS / 2f - j * miniStep;
+            c.drawCircle(mx, cy, miniS / 2f + 1.5f * d, pill); // black ring, so overlapping icons stay apart
+            if (m != null) { miniP.setAlpha(alpha); c.drawBitmap(m, mx - miniS / 2f, cy - miniS / 2f, miniP); }
+        }
         if (showIcon) {
             ic.setAlpha(alpha);
             ic.setBounds((int) iconX, (int) (cy - iconS / 2), (int) (iconX + iconS), (int) (cy + iconS / 2));
@@ -332,14 +333,7 @@ final class RingView extends View {
         if (textW > 0) {
             tp.setAlpha(alpha);
             c.drawText(t, 0, t.length(), textX, y, tp);
-            float x = textX + textW + 6 * d;
-            for (int j = 0; j < k; j++) {
-                android.graphics.Bitmap m = mini(others.get(j));
-                float mx = x + j * miniStep + miniS / 2f;
-                c.drawCircle(mx, cy, miniS / 2f + 1.5f * d, pill); // black ring, so overlapping icons stay apart
-                if (m != null) { miniP.setAlpha(alpha); c.drawBitmap(m, mx - miniS / 2f, cy - miniS / 2f, miniP); }
-            }
-            if (bw > 0) { sub.setAlpha(alpha); c.drawText(badge, textX + textW + iw + 5 * d, y, sub); }
+            if (bw > 0) { sub.setAlpha(alpha); c.drawText(badge, textX + textW + 5 * d, y, sub); }
         }
         c.restore();
 

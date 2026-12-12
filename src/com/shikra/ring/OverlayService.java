@@ -441,8 +441,9 @@ public class OverlayService extends AccessibilityService
         if (Hub.listener != null) sent.keySet().retainAll(keys);
         // its notification was removed while the island showed it
         if (pillKey != null && !keys.contains(pillKey)) { pillKey = null; pill.collapse(); }
-        int icons = pk.size() + (Hub.live != null ? 1 : 0);
-        icons = Math.min(icons, 4);
+        // Samsung's dot style: one dot for all apps, so the space of one icon is enough
+        int apps = sp.getBoolean(Prefs.DOTS, false) ? Math.min(pk.size(), 1) : pk.size();
+        int icons = Math.min(apps + (Hub.live != null ? 1 : 0), 4);
 
         // you are in that app already: its notifications count as seen (not on the lock screen)
         if (fgPkg != null && screenOn && !locked())

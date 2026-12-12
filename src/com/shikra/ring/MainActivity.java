@@ -79,8 +79,9 @@ public class MainActivity extends Activity {
         }));
 
         col.addView(section("Look"));
-        col.addView(toggle("Show the island beside the hole", Prefs.SIDES));
-        col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE));
+        col.addView(toggle("Show the island beside the hole", Prefs.SIDES, true));
+        col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE, true));
+        col.addView(toggle("Status bar shows notifications as a dot (Samsung setting)", Prefs.DOTS, false));
         col.addView(ledPicker());
         col.addView(slider("Space kept for the clock (left)", Prefs.LEFT, Prefs.LEFT_DEF, 40, 160));
         col.addView(slider("Space kept for status icons (right)", Prefs.RIGHT, Prefs.RIGHT_DEF, 40, 180));
@@ -185,13 +186,13 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private Switch toggle(String label, String key) {
+    private Switch toggle(String label, String key, boolean def) {
         Switch s = new Switch(this);
         s.setText(label);
         s.setTextColor(0xFFE8EAED);
         s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         s.setMinHeight(dp(48));
-        s.setChecked(sp.getBoolean(key, true));
+        s.setChecked(sp.getBoolean(key, def));
         s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(key, on).apply());
         return s;
     }
