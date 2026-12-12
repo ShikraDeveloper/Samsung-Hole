@@ -447,7 +447,7 @@ final class PopupView extends LinearLayout {
         animateOutline(1f, 420, new OvershootInterpolator(0.9f), () -> {
             setClipToOutline(false);
             setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-            svc.popupReady();
+            PopupView.this.svc.popupReady(); // qualified: this lambda is a field initialiser, before the constructor sets svc
         });
     };
 
