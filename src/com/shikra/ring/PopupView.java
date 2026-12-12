@@ -110,6 +110,19 @@ final class PopupView extends LinearLayout {
         nl.leftMargin = dp(8);
         h.addView(name, nl);
         h.addView(tv("  ·  " + sub, 12, 0xFF9AA3AE, false), new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        // Samsung's own notification panel: every app's real notification, with its own buttons
+        TextView all = tv("☰  All", 12, 0xFFC9D2DB, true);
+        all.setGravity(Gravity.CENTER);
+        all.setPadding(dp(10), 0, dp(10), 0);
+        all.setBackground(round(0xFF23272E, 16, 0));
+        all.setContentDescription("Show all in notification panel");
+        all.setOnClickListener(v -> {
+            svc.hidePopup();
+            svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
+        });
+        LayoutParams al = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(32));
+        al.rightMargin = dp(6);
+        h.addView(all, al);
         TextView close = tv("✕", 14, 0xFFC9D2DB, false);
         close.setGravity(Gravity.CENTER);
         close.setBackground(round(0xFF23272E, 16, 0));
