@@ -450,6 +450,7 @@ public class OverlayService extends AccessibilityService
             for (Hub.Item i : Hub.items) if (i.pkg.equals(fgPkg)) seen.add(i.sig());
         // Do Not Disturb: a silenced notification only colours the ring, it never opens the capsule
         boolean notifNew = top != null && !top.quiet && !seen.contains(top.sig());
+        ring.keepSeen = sp.getBoolean(Prefs.KEEP, true);
         ring.setModel(lv, top, notifNew, count, icons,
                 sp.getBoolean(Prefs.SIDES, true), locked(),
                 sp.getInt(Prefs.LEFT, Prefs.LEFT_DEF),

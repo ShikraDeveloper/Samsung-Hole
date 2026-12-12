@@ -226,11 +226,16 @@ final class RingView extends View {
      * iPhone-style compact island: a black capsule around the hole, the app's icon on the left,
      * the sender (or a live value such as 1:23 or 85%) on the right. Sized to what the status bar leaves free.
      */
+    /** Read notifications keep a small capsule (app icons and count) instead of only the ring. */
+    boolean keepSeen = true;
+
     private void drawCompact(Canvas c, float rr) {
         float h2 = rr + 5 * d, pad = 8 * d, iconS = 18 * d;
         circle.set(cx - h2, cy - h2, cx + h2, cy + h2);
-        // looked-at notifications: just the ring, like the iPhone keeps them out of the island
-        if (live == null && !notifNew) {
+        // read notifications: a small capsule with their apps and count while any are left,
+        // or (switched off) just the ring, like the iPhone keeps them out of the island
+        boolean seenMode = live == null && !notifNew && keepSeen;
+        if (live == null && !notifNew && !keepSeen) {
             box.setEmpty();
             if (!goal.isEmpty()) { morphTo(circle, false); goal.setEmpty(); }
             if (!shown.isEmpty()) {
@@ -250,6 +255,11 @@ final class RingView extends View {
             text = Hub.rightText(live);
             tint = live.color;
             id = "L" + live.type + live.key + live.label;
+        } else if (seenMode) {
+            ic = null; // no big icon and no name: only which apps, and how many
+            tint = 0xFF9AA3AE;
+            id = "S";
+            text = String.valueOf(count);
         } else {
             ic = icon(top.pkg);
             tint = top.color;
@@ -262,7 +272,7 @@ final class RingView extends View {
         if (live == null && !locked)
             for (int k = Hub.items.size() - 1; k >= 0; k--) {
                 String pk = Hub.items.get(k).pkg;
-                if (!pk.equals(top.pkg) && !others.contains(pk)) others.add(pk);
+                if ((seenMode || !pk.equals(top.pkg)) && !others.contains(pk)) others.add(pk);
             }
         float minL = leftReserve + icons * 17 * d, maxR = width - rightReserve;
 
@@ -271,20 +281,20 @@ final class RingView extends View {
         boolean showIcon = ic != null && iconX - pad >= minL;
         if (showIcon) left = iconX - pad;
 
-        tp.setColor(lighten(tint));
+        tp.setColor(seenMode ? tint : lighten(tint));
         // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
         // not beside a brief system flash: it is gone in 1.8 s, and its short text needs the room
         Drawable ni = live != null && live.type != Hub.SYSTEM && top != null && notifNew ? icon(top.pkg) : null;
         float br = h2 - 3 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
         // left of the app icon: up to three small overlapping icons of other apps, as far as the status bar leaves room
+        float miniEnd = showIcon ? iconX - 4 * d : cx - rr - 6 * d; // right edge of the nearest small icon
         int k = 0;
-        if (showIcon) while (k < Math.min(3, others.size()) && iconX - 4 * d - (miniS + k * miniStep) - pad >= minL) k++;
-        float miniEnd = iconX - 4 * d; // right edge of the nearest small icon
+        if (showIcon || seenMode) while (k < Math.min(3, others.size()) && miniEnd - (miniS + k * miniStep) - pad >= minL) k++;
         if (k > 0) left = miniEnd - miniS - (k - 1) * miniStep - pad;
         // "+N": the notifications not already shown as an icon
         int rest = 0;
-        if (live == null && !locked)
+        if (live == null && !locked && !seenMode)
             for (Hub.Item i : Hub.items) if (i != top && !others.subList(0, k).contains(i.pkg)) rest++;
         badge = rest > 0 ? "+" + rest : "";
         float bw = badge.isEmpty() ? 0 : sub.measureText(badge) + 5 * d;
