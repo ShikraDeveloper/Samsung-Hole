@@ -183,6 +183,32 @@ final class PopupView extends LinearLayout {
         bindList(it);
     }
 
+    // each app's icon drawn once into a small picture: an adaptive icon renders its layers again
+    // on the first draw of every copy, which made the card's first frame ~40 ms slower
+    private final java.util.Map<String, android.graphics.Bitmap> rowIcons = new java.util.HashMap<>();
+
+    void clearIcons() { rowIcons.clear(); }
+
+    private android.graphics.Bitmap rowIcon(String pkg) {
+        if (rowIcons.containsKey(pkg)) return rowIcons.get(pkg);
+        android.graphics.Bitmap bm = null;
+        android.graphics.drawable.Drawable d = svc.ring.icon(pkg);
+        if (d != null) {
+            int s = dp(30);
+            bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            android.graphics.Rect old = d.copyBounds();
+            int a = d.getAlpha();
+            d.setAlpha(255);
+            d.setBounds(0, 0, s, s);
+            d.draw(c);
+            d.setBounds(old); // shared with the ring and the island, which set their own before drawing
+            d.setAlpha(a);
+        }
+        rowIcons.put(pkg, bm);
+        return bm;
+    }
+
     /** The other notifications, newest first; a tap shows that one in the card above, with its reply box. */
     private void bindList(Hub.Item shown) {
         LinearLayout list = new LinearLayout(getContext());
@@ -195,9 +221,8 @@ final class PopupView extends LinearLayout {
             r.setPadding(dp(10), dp(8), dp(10), dp(8));
             r.setBackground(round(0xFF161A20, 16, 0));
             ImageView ic = new ImageView(getContext());
-            // the ring's cached icon, as its own copy: loading it from the package manager per row per open was the slow part
-            android.graphics.drawable.Drawable d = svc.ring.icon(i.pkg);
-            if (d != null && d.getConstantState() != null) ic.setImageDrawable(d.getConstantState().newDrawable());
+            android.graphics.Bitmap bm = rowIcon(i.pkg);
+            if (bm != null) ic.setImageBitmap(bm);
             r.addView(ic, new LayoutParams(dp(30), dp(30)));
             LinearLayout txt = new LinearLayout(getContext());
             txt.setOrientation(VERTICAL);

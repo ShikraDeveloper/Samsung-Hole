@@ -118,6 +118,7 @@ public class OverlayService extends AccessibilityService
                 hidePopup();
                 ring.stopAnim();
                 ring.clearIcons();
+                if (popup != null) popup.clearIcons(); // with the ring's: an updated app shows its new icon
                 Hub.main.removeCallbacks(tick);
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 screenOn = true;
