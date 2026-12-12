@@ -458,6 +458,7 @@ final class PopupView extends LinearLayout {
 
     void stopAnim() {
         if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
+        setLayerType(LAYER_TYPE_NONE, null);
         revealK = 1f;
         setAlpha(1f);
         setClipToOutline(false);
@@ -468,6 +469,7 @@ final class PopupView extends LinearLayout {
         // a run still going (closed and reopened fast) must not reset this one's outline when it ends
         if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
         ValueAnimator a = revealAnim = ValueAnimator.ofFloat(revealK, to);
+        setLayerType(LAYER_TYPE_HARDWARE, null); // fade one GPU picture of the card, not redraw every row each frame
         a.setDuration(ms);
         a.setInterpolator(in);
         a.addUpdateListener(an -> {
@@ -477,6 +479,7 @@ final class PopupView extends LinearLayout {
         });
         a.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator an) {
+                setLayerType(LAYER_TYPE_NONE, null);
                 setAlpha(to > 0 ? 1f : 0f);
                 if (end != null) end.run();
             }
