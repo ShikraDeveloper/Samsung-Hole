@@ -33,6 +33,7 @@ final class PopupView extends LinearLayout {
     private int boundList;
     /** Notification picked from the list; null: the newest. */
     private String pick;
+    private LinearLayout listBox; // rebuilt alone when only the list changed, so a half-typed reply survives
     private TextView valueView;
     private ProgressBar bar;
     private TextView playBtn;
@@ -131,7 +132,12 @@ final class PopupView extends LinearLayout {
         StringBuilder sig = new StringBuilder();
         for (Hub.Item i : Hub.items) sig.append(i.key).append(i.when).append(i.text);
         int list = sig.toString().hashCode();
-        if (!force && key.equals(boundKey) && list == boundList) {
+        if (!force && key.equals(boundKey)) {
+            if (list != boundList) {
+                boundList = list;
+                removeView(listBox);
+                bindList(it);
+            }
             tick();
             return;
         }
@@ -143,6 +149,13 @@ final class PopupView extends LinearLayout {
         playBtn = null;
         if (it != null) bindItem(it);
         else if (lv != null) bindLive(lv);
+        if (it != null && lv != null) {
+            // a notification picked from the list hides the call or charging card: one tap back to it
+            TextView back = tv("‹  " + Hub.kindLabel(lv), 12.5f, lv.color, true);
+            back.setPadding(0, 0, 0, dp(10));
+            back.setOnClickListener(v -> { pick = null; bind(false); });
+            addView(back, 0, top(0));
+        }
         bindList(it);
     }
 
@@ -180,15 +193,18 @@ final class PopupView extends LinearLayout {
             r.setOnClickListener(v -> { pick = i.key; bind(false); });
             list.addView(r, top(list.getChildCount() == 0 ? 0 : 6));
         }
+        listBox = new LinearLayout(getContext());
+        listBox.setOrientation(VERTICAL);
+        addView(listBox, top(0));
         int n = list.getChildCount();
         if (n == 0) return;
         // under a call or charging card these are all the notifications, not "more" of the same
         String head = shown == null ? "Notifications" : (n == 1 ? "1 more" : n + " more");
-        addView(tv(head, 12, 0xFF9AA3AE, true), top(14));
+        listBox.addView(tv(head, 12, 0xFF9AA3AE, true), top(14));
         // past four rows the list scrolls, so the card never runs off the screen
         ScrollView sv = new ScrollView(getContext());
         sv.addView(list);
-        addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, n > 4 ? dp(4.5f * 52) : LayoutParams.WRAP_CONTENT));
+        listBox.addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, n > 4 ? dp(4.5f * 52) : LayoutParams.WRAP_CONTENT));
         ((LayoutParams) sv.getLayoutParams()).topMargin = dp(6);
     }
 
