@@ -171,7 +171,8 @@ final class PopupView extends LinearLayout {
             txt.addView(t);
             txt.addView(b);
             r.addView(txt, weight(10));
-            TextView when = tv(DateUtils.getRelativeTimeSpanString(i.when, now, DateUtils.MINUTE_IN_MILLIS,
+            TextView when = tv(now - i.when < DateUtils.MINUTE_IN_MILLIS ? "now"
+                    : DateUtils.getRelativeTimeSpanString(i.when, now, DateUtils.MINUTE_IN_MILLIS,
                     DateUtils.FORMAT_ABBREV_RELATIVE), 11, 0xFF7D8590, false);
             LayoutParams wl = wrap();
             wl.leftMargin = dp(8);
@@ -181,7 +182,9 @@ final class PopupView extends LinearLayout {
         }
         int n = list.getChildCount();
         if (n == 0) return;
-        addView(tv(n == 1 ? "1 more" : n + " more", 12, 0xFF9AA3AE, true), top(14));
+        // under a call or charging card these are all the notifications, not "more" of the same
+        String head = shown == null ? "Notifications" : (n == 1 ? "1 more" : n + " more");
+        addView(tv(head, 12, 0xFF9AA3AE, true), top(14));
         // past four rows the list scrolls, so the card never runs off the screen
         ScrollView sv = new ScrollView(getContext());
         sv.addView(list);
