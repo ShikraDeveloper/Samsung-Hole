@@ -14,6 +14,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -80,6 +81,7 @@ public class OverlayService extends AccessibilityService
                 hidePill();
                 hidePopup();
                 ring.stopAnim();
+                ring.clearIcons();
                 Hub.main.removeCallbacks(tick);
             } else if (Intent.ACTION_SCREEN_ON.equals(a) || Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
@@ -114,6 +116,7 @@ public class OverlayService extends AccessibilityService
         sp.edit().putBoolean(Prefs.WANTED, true).apply();
 
         ring = new RingView(this);
+        ring.onBoxChanged = () -> { if (tapAdded) wm.updateViewLayout(tap, tapParams()); };
         tap = new View(this);
         tap.setContentDescription("Shikra Ring");
         tap.setHapticFeedbackEnabled(false); // buzz() instead: View haptics obey the often-off "touch interactions" switch
@@ -246,7 +249,7 @@ public class OverlayService extends AccessibilityService
         WindowManager.LayoutParams rp = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         rp.width = WindowManager.LayoutParams.MATCH_PARENT;
-        // ring + glow reach below the status bar (holeR + 3.2dp + up to 8dp gap + 10dp glow); window is not touchable
+        // ring + glow + capsule reach below the status bar (holeR + 1.3dp + up to 8dp gap + 10dp glow); window is not touchable
         rp.height = Math.max(barH, (int) (cy + holeR + 24 * density));
         rp.gravity = Gravity.TOP | Gravity.START;
         if (ringAdded) wm.updateViewLayout(ring, rp);
@@ -269,10 +272,13 @@ public class OverlayService extends AccessibilityService
     private WindowManager.LayoutParams tapParams() {
         int size = (int) (48 * density);
         WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        p.width = size;
+        // the whole capsule is tappable, like the island; at least 48dp tall for a finger
+        RectF b = ring.box;
+        boolean cap = !b.isEmpty();
+        p.width = cap ? Math.max(size, (int) b.width()) : size;
         p.height = size;
         p.gravity = Gravity.TOP | Gravity.START;
-        p.x = (int) (cx - size / 2f);
+        p.x = cap ? (int) b.left : (int) (cx - size / 2f);
         p.y = Math.max(0, (int) (cy - size / 2f));
         return p;
     }
@@ -346,8 +352,7 @@ public class OverlayService extends AccessibilityService
     /** A new notification opens the black island out of the hole, like an iPhone; the ring hides meanwhile. */
     private void showPill(Hub.Item it) {
         boolean lk = locked();
-        android.graphics.drawable.Drawable icon = null;
-        try { icon = getPackageManager().getApplicationIcon(it.pkg).mutate(); } catch (Exception ignored) {}
+        android.graphics.drawable.Drawable icon = ring.icon(it.pkg);
         pill.setGeometry(screenW, cx, cy, holeR);
         if (!pillAdded) {
             WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);

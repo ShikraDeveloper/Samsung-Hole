@@ -26,7 +26,10 @@ final class RingView extends View {
     private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint sub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF oval = new RectF(), box = new RectF();
+    private final RectF oval = new RectF(), drawn = new RectF();
+    /** Where the compact capsule is; empty when it is not drawn. The tap window follows it. */
+    final RectF box = new RectF();
+    Runnable onBoxChanged;
     private final Map<String, Drawable> iconCache = new HashMap<>();
 
     // geometry (px)
@@ -108,6 +111,9 @@ final class RingView extends View {
         if (live == null && top == null) return;
         float rr = holeR + 1.3f * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
         if (sides) drawCompact(c, rr);
+        else box.setEmpty();
+        // capsule moved or resized: move the tap window after this frame, not during it
+        if (!box.equals(drawn)) { drawn.set(box); if (onBoxChanged != null) post(onBoxChanged); }
 
         // glow: newest notification colour, or green while on a call
         int glowColor = 0;
@@ -192,18 +198,21 @@ final class RingView extends View {
         }
     }
 
-    private Drawable icon(String pkg) {
+    /** Shared with the island; both set bounds and alpha right before they draw it. */
+    Drawable icon(String pkg) {
         if (pkg == null) return null;
         if (!iconCache.containsKey(pkg)) {
             Drawable i = null;
-            // mutate: the island fades its own copy; this one must stay opaque
             try { i = getContext().getPackageManager().getApplicationIcon(pkg).mutate(); } catch (Exception ignored) {}
             iconCache.put(pkg, i);
         }
         return iconCache.get(pkg);
     }
 
-    /** Side text is drawn a bit lighter so it reads on any wallpaper. */
+    /** Called on screen-off, so an app's updated icon shows up the next time. */
+    void clearIcons() { iconCache.clear(); }
+
+    /** Capsule text is drawn a bit lighter than the app colour so it reads on black. */
     private static int lighten(int c) {
         int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
         r = r + (255 - r) / 4; g = g + (255 - g) / 4; b = b + (255 - b) / 4;

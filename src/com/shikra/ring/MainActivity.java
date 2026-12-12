@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         }));
 
         col.addView(section("Look"));
-        col.addView(toggle("Show text beside the hole", Prefs.SIDES));
+        col.addView(toggle("Show the island beside the hole", Prefs.SIDES));
         col.addView(toggle("Animate new notifications (pulse and island)", Prefs.PULSE));
         col.addView(slider("Space kept for the clock (left)", Prefs.LEFT, Prefs.LEFT_DEF, 40, 160));
         col.addView(slider("Space kept for status icons (right)", Prefs.RIGHT, Prefs.RIGHT_DEF, 40, 180));
