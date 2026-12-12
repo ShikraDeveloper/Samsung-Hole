@@ -142,6 +142,10 @@ final class PopupView extends LinearLayout {
     }
 
     /** Rebuilds only when what it shows changed, so typing a reply is never interrupted. */
+    @Override protected void onMeasure(int w, int h) { long t = System.nanoTime(); super.onMeasure(w, h); android.util.Log.i("ShikraTime", "measure " + (System.nanoTime() - t) / 1000); } // TIMING-TEMP
+    @Override protected void onLayout(boolean c, int l, int t, int r, int b) { long n = System.nanoTime(); super.onLayout(c, l, t, r, b); android.util.Log.i("ShikraTime", "layout " + (System.nanoTime() - n) / 1000); } // TIMING-TEMP
+    @Override public void onWindowFocusChanged(boolean f) { long n = System.nanoTime(); super.onWindowFocusChanged(f); android.util.Log.i("ShikraTime", "focus " + f + " " + (System.nanoTime() - n) / 1000); } // TIMING-TEMP
+
     void bind(boolean force) {
         if (force) pick = null; // a fresh open starts at the newest
         Hub.Live lv = Hub.currentLive();
