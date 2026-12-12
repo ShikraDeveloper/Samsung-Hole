@@ -11,8 +11,9 @@ final class Otp {
     private static final Pattern WORD = Pattern.compile(
             "(?i)\\b(code|otp|verification|verify|passcode|password|pin|one[- ]time|log ?in|sign[- ]?in)\\b|کوڈ|رمز");
     // 3+3 with a dash or space (WhatsApp's 123-456), else 4 to 8 digits not part of a longer number
-    private static final Pattern SPLIT = Pattern.compile("(?<![\\d.,/+])(\\d{3})[- ](\\d{3})(?![\\d.,/%])");
-    private static final Pattern NUM = Pattern.compile("(?<![\\d.,/+\\-:])(\\d{4,8})(?![\\d.,/:%])");
+    // a full stop or comma right after the code ends the sentence; only "4829.13" or "4,829" makes it another number
+    private static final Pattern SPLIT = Pattern.compile("(?<![\\d/+])(?<!\\d[.,])(\\d{3})[- ](\\d{3})(?!\\d|[.,]\\d|[/%])");
+    private static final Pattern NUM = Pattern.compile("(?<![\\d/+\\-:])(?<!\\d[.,])(\\d{4,8})(?!\\d|[.,]\\d|[/:%])");
     private static final Pattern PRICE = Pattern.compile("(?i)(rs\\.?|pkr|usd|aed|\\$)\\s?$");
 
     static String find(String s) {
@@ -32,6 +33,9 @@ final class Otp {
         check("Your verification code is 482913", "482913");
         check("123456 is your OTP. Do not share it.", "123456");
         check("WhatsApp code 482-913", "482913");
+        check("Your verification code is 482913. Do not share it.", "482913");
+        check("Code 5521, valid for 5 minutes", "5521");
+        check("Your code balance is 4829.13", null);
         check("Use code 7781 to pay Rs 2500", "7781");
         check("Login code: 0392", "0392");
         check("آپ کا کوڈ 5521 ہے", "5521");
