@@ -520,7 +520,7 @@ public class OverlayService extends AccessibilityService
         if (Hub.currentLive() == null && Hub.top() == null) return;
         if (popup == null) popup = new PopupView(this);
         popup.bind(true);
-        // not focusable while it grows: taking focus wakes the keyboard service and stalls the animation ~30 ms
+        // not focusable for its first frame: focus is asked for after it (popupReady), so the two stalls do not add up
         WindowManager.LayoutParams p = popupLp = base(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         p.width = screenW - (int) (24 * density);
@@ -546,7 +546,7 @@ public class OverlayService extends AccessibilityService
     private final Runnable seenAfterOpen = this::markSeen;
     private WindowManager.LayoutParams popupLp;
 
-    /** The card has grown: now it may take focus, for the reply box and the back key. */
+    /** The card's first frame is drawn: now it takes focus, for the reply box and the back key. */
     void popupReady() {
         if (!popupAdded || popupClosing || popupLp == null) return;
         popupLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;

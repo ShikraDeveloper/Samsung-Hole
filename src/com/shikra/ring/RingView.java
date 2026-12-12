@@ -292,7 +292,10 @@ final class RingView extends View {
             morphTo(box, newItem);
         }
         float f = morph;
-        shown.set(lerp(from.left, goal.left, f), goal.top, lerp(from.right, goal.right, f), goal.bottom);
+        // the bounce may pass the goal, but never into the status icons on either side
+        float maxRight = Math.max(goal.right, maxR + pad - (ni != null ? bGap + 2 * br : 0));
+        shown.set(Math.max(lerp(from.left, goal.left, f), Math.min(goal.left, minL)), goal.top,
+                Math.min(lerp(from.right, goal.right, f), maxRight), goal.bottom);
         c.drawRoundRect(shown, h2, h2, pill);
 
         float ca = contentFrom + (1f - contentFrom) * Math.max(0f, Math.min(1f, (morph - 0.35f) / 0.65f));

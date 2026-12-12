@@ -457,12 +457,19 @@ final class PopupView extends LinearLayout {
         revealK = 0f;
         setAlpha(0f);
         if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); revealAnim = null; }
-        // the new window's first frame is slow (60-90 ms, still invisible); started before it, the animation
-        // would jump, so it starts once that frame is on screen. The window takes focus only after (svc.popupReady)
+        // the new window's first frame is slow (~40 ms, still invisible), and taking focus stalls ~30 ms
+        // (the keyboard service); the animation starts after both, so none of its frames is lost.
+        // Focus is asked for right after that first frame, so Back and the reply box work from the start
         removeCallbacks(startReveal);
         revealPending = true;
-        getViewTreeObserver().registerFrameCommitCallback(() -> post(startReveal));
-        postDelayed(startReveal, 150); // in case that frame never comes
+        getViewTreeObserver().registerFrameCommitCallback(() -> post(() -> { if (revealPending) svc.popupReady(); }));
+        postDelayed(startReveal, 200); // in case focus never comes
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus && revealPending) { removeCallbacks(startReveal); post(startReveal); }
     }
 
     private boolean revealPending;
@@ -472,7 +479,6 @@ final class PopupView extends LinearLayout {
         animateOutline(1f, 420, new OvershootInterpolator(0.9f), () -> {
             setClipToOutline(false);
             setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-            PopupView.this.svc.popupReady(); // qualified: this lambda is a field initialiser, before the constructor sets svc
         });
     };
 
