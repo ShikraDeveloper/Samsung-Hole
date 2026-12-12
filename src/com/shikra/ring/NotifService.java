@@ -183,14 +183,17 @@ public class NotifService extends NotificationListenerService {
             if (ms != null) {
                 List<Notification.MessagingStyle.Message> list = Notification.MessagingStyle.Message.getMessagesFromBundleArray(ms);
                 it.msgCount = list.size();
-                it.group = ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+                java.util.Set<String> senders = new java.util.HashSet<>();
                 for (int k = Math.max(0, list.size() - 3); k < list.size(); k++) {
                     Notification.MessagingStyle.Message m = list.get(k);
                     if (m.getText() == null) continue;
                     android.app.Person p = m.getSenderPerson();
                     String who = p == null ? null : (p.getName() == null ? "" : p.getName().toString());
+                    if (who != null && !who.isEmpty()) senders.add(who);
                     it.msgs.add(new String[]{who, m.getText().toString()});
                 }
+                // a group, or (apps that do not say so) messages from more than one person: name each sender
+                it.group = ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || senders.size() > 1;
             }
             if (n.actions != null) {
                 for (Notification.Action a : n.actions) {
