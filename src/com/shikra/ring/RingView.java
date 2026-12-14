@@ -96,12 +96,13 @@ final class RingView extends View {
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
     /**
      * New message: Samsung's face-unlock light (One UI's punch_hole_ic_circle), in the app's colour. A thin band
-     * swells out of the ring and sinks back, faint, while a bright 45° streak sweeps across it; one second.
+     * swells out of the ring and sinks back, faint, while a bright 45° streak sweeps across it. Thinner than
+     * Samsung's and three sweeps of 1.5 s, then the plain ring stays; never an endless animation.
      */
     void pulse() {
         stopAnim();
         anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(1017); // 61 frames at 60 fps, as Samsung's
+        anim.setDuration(SWEEPS * 1500L);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
         anim.addUpdateListener(a -> { rippleT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -111,6 +112,7 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
+    private static final int SWEEPS = 3;
     private final android.graphics.Path streak = new android.graphics.Path();
     private final android.graphics.Matrix turn = new android.graphics.Matrix();
     // Samsung's easing curves for the swell, the sink and the streak
@@ -234,8 +236,8 @@ final class RingView extends View {
         if (rippleT >= 0f) {
             // Samsung's numbers, in units of the hole's diameter D: the band grows to 7% of D in frames 0-9
             // and is gone by frame 53; the streak is 0.48 D wide and travels from -1.07 D to +1.04 D
-            float f = rippleT * 61f, D = 2 * holeR;
-            float w = 0.07f * D * (f < 9 ? SWELL.getInterpolation(f / 9f)
+            float f = (rippleT * SWEEPS) % 1f * 61f, D = 2 * holeR; // Samsung's 61 frames, per sweep
+            float w = 0.045f * D * (f < 9 ? SWELL.getInterpolation(f / 9f)
                     : f < 53 ? 1f - SINK.getInterpolation((f - 9f) / 44f) : 0f);
             if (w > 0.2f * d) {
                 float r = rr + 1.3f * d + w / 2; // just outside the ring
@@ -247,7 +249,7 @@ final class RingView extends View {
                 float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(f / 60f, 1f)));
                 // only the streak is turned 45°; the ring stays where it is
                 streak.reset();
-                streak.addRect(x - 0.24f * D, cy - 1.25f * D, x + 0.24f * D, cy + 1.25f * D, android.graphics.Path.Direction.CW);
+                streak.addRect(x - 0.16f * D, cy - 1.25f * D, x + 0.16f * D, cy + 1.25f * D, android.graphics.Path.Direction.CW);
                 turn.setRotate(45, x, cy);
                 streak.transform(turn);
                 c.save();
