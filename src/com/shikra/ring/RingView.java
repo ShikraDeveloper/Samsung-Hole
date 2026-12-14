@@ -286,7 +286,9 @@ final class RingView extends View {
             if (shineShader == null || shineColor != ringColor || shineD != D || shineKind != kind) {
                 float h = 0.16f * D;
                 // urgent: a warm, reddish streak; otherwise near-white
-                int hi = blend(ringColor | 0xFF000000, kind == Hub.URGENT ? 0xFFFF6B6B : 0xFFFFFFFF, 0.6f);
+                // (mostly red for urgent: half and half with a blue ring came out a dull pink)
+                int hi = kind == Hub.URGENT ? blend(ringColor | 0xFF000000, 0xFFFF5A5A, 0.85f)
+                        : blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f);
                 shineShader = new android.graphics.LinearGradient(-1.2f * h, 0, 1.2f * h, 0,
                         new int[]{hi & 0x00FFFFFF, hi, hi, hi & 0x00FFFFFF},
                         new float[]{0f, 0.12f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
