@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         col.addView(button("Send a test notification", v -> sendTest()));
 
         TextView foot = text("Battery: no background service of its own and no polling. With the screen off it lights the screen "
-                + "dimly for a few seconds for an unread notification, 7 times over half an hour, not under 15% battery (turn off above). "
+                + "for a few seconds for an unread notification, 7 times over half an hour, not under 15% battery (turn off above). "
                 + "It only redraws when a notification changes, and once a second during a call, timer or song "
                 + "while the screen is on.", 12, 0xFF8A9199, false);
         foot.setPadding(0, dp(20), 0, 0);

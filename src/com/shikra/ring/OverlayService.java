@@ -382,7 +382,6 @@ public class OverlayService extends AccessibilityService
         }
         WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         p.width = p.height = WindowManager.LayoutParams.MATCH_PARENT;
-        p.screenBrightness = 0.1f; // dim: only the ring shows, and it saves battery and eyes in the dark
         coverAdded = addView(cover, p);
         // the ring's window goes back on top of the cover
         removeView(ring, ringAdded); ringAdded = false;
