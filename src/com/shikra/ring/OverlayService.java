@@ -490,7 +490,7 @@ public class OverlayService extends AccessibilityService
         // reminder: while the newest notification is unread and the screen is on, a sweep every few seconds;
         // a timer only while the screen is on, so it never wakes the phone
         int every = sp.getInt(Prefs.REMIND, Prefs.REMIND_DEF);
-        if (notifNew && top.kind != Hub.PROMO && screenOn && !landscape && every > 0 && sp.getBoolean(Prefs.PULSE, true)) {
+        if (notifNew && screenOn && !landscape && every > 0 && sp.getBoolean(Prefs.PULSE, true)) {
             if (!remindPosted) { remindPosted = true; Hub.main.postDelayed(remind, every * 1000L); }
         } else stopRemind();
 

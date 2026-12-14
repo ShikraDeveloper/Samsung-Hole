@@ -169,12 +169,6 @@ public class NotifService extends NotificationListenerService {
             it.text = text;
             it.otp = Otp.find(text);
             if (it.otp == null) it.otp = Otp.find(title);
-            // the light tells urgent from promotional: Android's own categories and its "Promotions" channels
-            String ch = n.getChannelId() == null ? "" : n.getChannelId();
-            it.kind = it.otp != null || Notification.CATEGORY_CALL.equals(n.category)
-                    || Notification.CATEGORY_ALARM.equals(n.category) ? Hub.URGENT
-                    : Notification.CATEGORY_PROMO.equals(n.category) || Notification.CATEGORY_RECOMMENDATION.equals(n.category)
-                    || ch.equals("android.app.promotions") || ch.equals("android.app.recs") ? Hub.PROMO : Hub.NORMAL;
             it.color = colorFor(pkg, n, -1);
             it.postTime = sbn.getPostTime();
             it.when = n.when > 0 ? n.when : it.postTime;

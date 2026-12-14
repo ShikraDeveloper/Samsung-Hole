@@ -105,16 +105,13 @@ final class RingView extends View {
     void pulse() { pulse(3, true); }
 
     /**
-     * The light with n sweeps, first lighting the ring up from the top if ignite (a new message; a reminder
-     * does not). Urgent (a code, a call) sweeps fast with a warm streak; a promotion gets one slow, faint sweep.
+     * The light with n sweeps of 1.5 s, first lighting the ring up from the top if ignite (a new message; a
+     * reminder does not). The same for every notification.
      */
     void pulse(int n, boolean ignite) {
         stopAnim();
-        kind = top != null ? top.kind : Hub.NORMAL;
-        sweepMs = kind == Hub.URGENT ? 900 : kind == Hub.PROMO ? 2200 : 1500;
-        if (kind == Hub.PROMO) n = 1;
         igniteMs = ignite ? 400 : 0;
-        float total = igniteMs + n * sweepMs;
+        float total = igniteMs + n * SWEEP_MS;
         anim = ValueAnimator.ofFloat(0f, total);
         anim.setDuration((long) total);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -126,8 +123,8 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
-    private int kind;
-    private float sweepMs = 1500, igniteMs;
+    private static final float SWEEP_MS = 1500;
+    private float igniteMs;
 
     /** True while a pulse or LED effect plays (a reminder then waits for its next turn). */
     boolean animating() { return anim != null && anim.isRunning(); }
@@ -147,7 +144,6 @@ final class RingView extends View {
     private android.graphics.LinearGradient shineShader;
     private int shineColor;
     private float shineD;
-    private int shineKind;
     private final android.graphics.Matrix turn = new android.graphics.Matrix();
     // Samsung's easing curves for the swell, the sink and the streak
     private static final android.view.animation.PathInterpolator
@@ -207,7 +203,7 @@ final class RingView extends View {
         float shineEnv = 0f, shineF = 0f, ignite = 1f;
         if (rippleT >= 0f && rippleT < igniteMs) ignite = easeInOut(rippleT / igniteMs);
         else if (rippleT >= 0f) {
-            shineF = ((rippleT - igniteMs) / sweepMs) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
+            shineF = ((rippleT - igniteMs) / SWEEP_MS) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
             shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
                     : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
         }
@@ -283,24 +279,20 @@ final class RingView extends View {
             // the streak runs on the solid ring: a brighter, near-white band with short soft ends, a little thicker
             float D = 2 * holeR;
             float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(shineF / 60f, 1f)));
-            if (shineShader == null || shineColor != ringColor || shineD != D || shineKind != kind) {
+            if (shineShader == null || shineColor != ringColor || shineD != D) {
                 float h = 0.16f * D;
-                // urgent: a warm, reddish streak; otherwise near-white
-                // (mostly red for urgent: half and half with a blue ring came out a dull pink)
-                int hi = kind == Hub.URGENT ? blend(ringColor | 0xFF000000, 0xFFFF5A5A, 0.85f)
-                        : blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f);
+                int hi = blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f); // near-white
                 shineShader = new android.graphics.LinearGradient(-1.2f * h, 0, 1.2f * h, 0,
                         new int[]{hi & 0x00FFFFFF, hi, hi, hi & 0x00FFFFFF},
                         new float[]{0f, 0.12f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
                 shineColor = ringColor;
                 shineD = D;
-                shineKind = kind;
             }
             turn.setRotate(45);
             turn.postTranslate(x, cy);
             shineShader.setLocalMatrix(turn);
             shine.setShader(shineShader);
-            shine.setAlpha((int) ((kind == Hub.PROMO ? 128 : 255) * shineEnv));
+            shine.setAlpha((int) (255 * shineEnv));
             shine.setStyle(Paint.Style.STROKE);
             shine.setStrokeWidth(lw + 0.8f * d * shineEnv);
             // on a progress ring (timer, download) only the filled part lights up
