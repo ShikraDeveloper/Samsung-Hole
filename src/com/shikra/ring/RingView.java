@@ -99,17 +99,24 @@ final class RingView extends View {
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
     /**
      * New message: Samsung's face-unlock light (One UI's punch_hole_ic_circle), in the app's colour, on the ring
-     * itself: the ring dims and a bright 45° streak sweeps across it. Three sweeps of 1.5 s, then the plain ring
-     * stays; never an endless animation.
+     * itself: the ring lights up from the top, then stays solid while a bright 45° streak sweeps across it three
+     * times; then the plain ring stays. Never an endless animation.
      */
-    void pulse() { pulse(3); }
+    void pulse() { pulse(3, true); }
 
-    /** The light with n sweeps; a reminder uses one. */
-    void pulse(int n) {
+    /**
+     * The light with n sweeps, first lighting the ring up from the top if ignite (a new message; a reminder
+     * does not). Urgent (a code, a call) sweeps fast with a warm streak; a promotion gets one slow, faint sweep.
+     */
+    void pulse(int n, boolean ignite) {
         stopAnim();
-        sweeps = n;
-        anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(n * 1500L);
+        kind = top != null ? top.kind : Hub.NORMAL;
+        sweepMs = kind == Hub.URGENT ? 900 : kind == Hub.PROMO ? 2200 : 1500;
+        if (kind == Hub.PROMO) n = 1;
+        igniteMs = ignite ? 400 : 0;
+        float total = igniteMs + n * sweepMs;
+        anim = ValueAnimator.ofFloat(0f, total);
+        anim.setDuration((long) total);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
         anim.addUpdateListener(a -> { rippleT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -119,7 +126,8 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
-    private int sweeps = 3;
+    private int kind;
+    private float sweepMs = 1500, igniteMs;
 
     /** True while a pulse or LED effect plays (a reminder then waits for its next turn). */
     boolean animating() { return anim != null && anim.isRunning(); }
@@ -139,6 +147,7 @@ final class RingView extends View {
     private android.graphics.LinearGradient shineShader;
     private int shineColor;
     private float shineD;
+    private int shineKind;
     private final android.graphics.Matrix turn = new android.graphics.Matrix();
     // Samsung's easing curves for the swell, the sink and the streak
     private static final android.view.animation.PathInterpolator
@@ -194,9 +203,11 @@ final class RingView extends View {
             led = 1f + (fx - 1f) * env;
         }
         // new message: Samsung's face-unlock timing; the ring stays solid, the streak's light rises and falls
-        float shineEnv = 0f, shineF = 0f;
-        if (rippleT >= 0f) {
-            shineF = (rippleT * sweeps) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
+        // rippleT: ms since the light started; first the ring lights up from the top, then the sweeps
+        float shineEnv = 0f, shineF = 0f, ignite = 1f;
+        if (rippleT >= 0f && rippleT < igniteMs) ignite = easeInOut(rippleT / igniteMs);
+        else if (rippleT >= 0f) {
+            shineF = ((rippleT - igniteMs) / sweepMs) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
             shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
                     : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
         }
@@ -220,7 +231,7 @@ final class RingView extends View {
                         new int[]{0x00000000, 0x00000000, glowColor | 0xFF000000, 0x00000000},
                         new float[]{0f, (rr - lw / 2) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
             }
-            glow.setAlpha(Math.min(255, (int) (210 * 0.55f * led)));
+            glow.setAlpha(Math.min(255, (int) (210 * 0.55f * led * ignite)));
             c.drawCircle(cx, cy, outer, glow);
         }
 
@@ -233,6 +244,9 @@ final class RingView extends View {
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
             c.drawCircle(cx, cy, rr, track);
             c.drawArc(oval, -90f, 360f * Math.max(0.02f, prog), false, ring);
+        } else if (ignite < 1f) {
+            oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
+            c.drawArc(oval, -90f, 360f * ignite, false, ring);
         } else {
             c.drawCircle(cx, cy, rr, ring);
         }
@@ -269,20 +283,22 @@ final class RingView extends View {
             // the streak runs on the solid ring: a brighter, near-white band with short soft ends, a little thicker
             float D = 2 * holeR;
             float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(shineF / 60f, 1f)));
-            if (shineShader == null || shineColor != ringColor || shineD != D) {
+            if (shineShader == null || shineColor != ringColor || shineD != D || shineKind != kind) {
                 float h = 0.16f * D;
-                int hi = blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f);
+                // urgent: a warm, reddish streak; otherwise near-white
+                int hi = blend(ringColor | 0xFF000000, kind == Hub.URGENT ? 0xFFFF6B6B : 0xFFFFFFFF, 0.6f);
                 shineShader = new android.graphics.LinearGradient(-1.2f * h, 0, 1.2f * h, 0,
                         new int[]{hi & 0x00FFFFFF, hi, hi, hi & 0x00FFFFFF},
                         new float[]{0f, 0.12f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
                 shineColor = ringColor;
                 shineD = D;
+                shineKind = kind;
             }
             turn.setRotate(45);
             turn.postTranslate(x, cy);
             shineShader.setLocalMatrix(turn);
             shine.setShader(shineShader);
-            shine.setAlpha((int) (255 * shineEnv));
+            shine.setAlpha((int) ((kind == Hub.PROMO ? 128 : 255) * shineEnv));
             shine.setStyle(Paint.Style.STROKE);
             shine.setStrokeWidth(lw + 0.8f * d * shineEnv);
             // on a progress ring (timer, download) only the filled part lights up

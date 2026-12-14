@@ -37,6 +37,8 @@ final class Hub {
     static int battery = -1;
 
     /** A normal notification that should light the ring. */
+    static final int NORMAL = 0, URGENT = 1, PROMO = 2;
+
     static final class Item {
         String key, pkg, app, title, text;
         int color;
@@ -45,6 +47,8 @@ final class Hub {
         long when;
         /** Silenced by Do Not Disturb: never counts as a new message. */
         boolean quiet;
+        /** How urgent the light is: NORMAL, URGENT (a code, a call, an alarm) or PROMO (offers, suggestions). */
+        int kind;
         /** A one-time code found in the message, or null. */
         String otp;
         /** Chats and mail: the sender's or group's picture, loaded when drawn; null if none. */
