@@ -234,8 +234,8 @@ final class RingView extends View {
         }
 
         if (rippleT >= 0f) {
-            // Samsung's numbers, in units of the hole's diameter D: the band grows to 7% of D in frames 0-9
-            // and is gone by frame 53; the streak is 0.48 D wide and travels from -1.07 D to +1.04 D
+            // Samsung's timing, in units of the hole's diameter D: the band grows in frames 0-9 and is gone by
+            // frame 53; the streak travels from -1.07 D to +1.04 D. Band 4.5% of D and streak 0.32 D (Samsung: 7%, 0.48)
             float f = (rippleT * SWEEPS) % 1f * 61f, D = 2 * holeR; // Samsung's 61 frames, per sweep
             float w = 0.045f * D * (f < 9 ? SWELL.getInterpolation(f / 9f)
                     : f < 53 ? 1f - SINK.getInterpolation((f - 9f) / 44f) : 0f);
