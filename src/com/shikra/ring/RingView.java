@@ -56,9 +56,9 @@ final class RingView extends View {
         d = c.getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeCap(Paint.Cap.ROUND);
-        ring.setStrokeWidth(2.6f * d);
+        ring.setStrokeWidth(RING_W * d);
         track.setStyle(Paint.Style.STROKE);
-        track.setStrokeWidth(2.6f * d);
+        track.setStrokeWidth(RING_W * d);
         track.setColor(0x40FFFFFF);
         tp.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
                 12.5f, c.getResources().getDisplayMetrics()));
@@ -95,9 +95,9 @@ final class RingView extends View {
 
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
     /**
-     * New message: Samsung's face-unlock light (One UI's punch_hole_ic_circle), in the app's colour. A thin band
-     * swells out of the ring and sinks back, faint, while a bright 45° streak sweeps across it. Thinner than
-     * Samsung's and three sweeps of 1.5 s, then the plain ring stays; never an endless animation.
+     * New message: Samsung's face-unlock light (One UI's punch_hole_ic_circle), in the app's colour, on the ring
+     * itself: the ring dims and a bright 45° streak sweeps across it. Three sweeps of 1.5 s, then the plain ring
+     * stays; never an endless animation.
      */
     void pulse() {
         stopAnim();
@@ -113,6 +113,8 @@ final class RingView extends View {
 
     private float rippleT = -1f;
     private static final int SWEEPS = 3;
+    /** The ring's line, in dp. */
+    static final float RING_W = 1.8f;
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
     private android.graphics.LinearGradient shineShader;
     private int shineColor;
@@ -123,7 +125,7 @@ final class RingView extends View {
             SWELL = new android.view.animation.PathInterpolator(0.33f, 0f, 0.5f, 1f),
             SINK = new android.view.animation.PathInterpolator(0.1f, 0f, 0.833f, 1f),
             SWEEP = new android.view.animation.PathInterpolator(0.33f, 0f, 0.1f, 1f);
-    private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG), comet = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint comet = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int cometColor;
     private float cometCx = -1;
 
@@ -152,7 +154,7 @@ final class RingView extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (live == null && top == null) return;
-        float rr = holeR + 1.3f * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
+        float rr = holeR + RING_W / 2 * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
         if (sides) drawCompact(c, rr);
         else box.setEmpty();
 
@@ -171,6 +173,14 @@ final class RingView extends View {
             } else if (ledStyle == 2) fx = 0.2f;
             led = 1f + (fx - 1f) * env;
         }
+        // new message: Samsung's face-unlock timing, per sweep the ring dims as the streak comes and lights again
+        float shineEnv = 0f, shineF = 0f;
+        if (rippleT >= 0f) {
+            shineF = (rippleT * SWEEPS) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
+            shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
+                    : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
+            led *= 1f - 0.6f * shineEnv;
+        }
         // capsule moved or resized: a growing one is tappable at once (the island covers that moment);
         // a shrinking one moves its tap window after the morph, as moving a window stalls ~20 ms and drops frames
         if (!box.equals(drawn)) {
@@ -184,7 +194,7 @@ final class RingView extends View {
         if (top != null) glowColor = top.color;
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
-            float outer = rr + (!box.isEmpty() ? 1.3f : 10) * d; // with the capsule, keep the glow inside it
+            float outer = rr + (!box.isEmpty() ? RING_W / 2 : 10) * d; // with the capsule, keep the glow inside it
             if (glowColor != shaderColor || outer != shaderOuter || cx != shaderCx) {
                 shaderColor = glowColor; shaderOuter = outer; shaderCx = cx;
                 glow.setShader(new RadialGradient(cx, cy, outer,
@@ -236,38 +246,26 @@ final class RingView extends View {
             c.drawCircle(cx + off, cy - off, 3.5f * d, ledDot);
         }
 
-        if (rippleT >= 0f) {
-            // Samsung's timing, in units of the hole's diameter D: the band grows in frames 0-9 and is gone by
-            // frame 53; the streak travels from -1.07 D to +1.04 D. Band 4.5% of D and streak 0.32 D (Samsung: 7%, 0.48)
-            float f = (rippleT * SWEEPS) % 1f * 61f, D = 2 * holeR; // Samsung's 61 frames, per sweep
-            float w = 0.045f * D * (f < 9 ? SWELL.getInterpolation(f / 9f)
-                    : f < 53 ? 1f - SINK.getInterpolation((f - 9f) / 44f) : 0f);
-            if (w > 0.2f * d) {
-                float r = rr + 1.3f * d + w / 2; // just outside the ring
-                ripple.setStyle(Paint.Style.STROKE);
-                ripple.setStrokeWidth(w);
-                ripple.setColor(ringColor);
-                ripple.setAlpha(115); // 45%: the faint band (Samsung's 30% looked broken on a coloured ring)
-                c.drawCircle(cx, cy, r, ripple);
-                float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(f / 60f, 1f)));
-                // the streak: a 45° band of light with soft edges (a clip gave hard, stepped ends)
-                if (shineShader == null || shineColor != ringColor || shineD != D) {
-                    float h = 0.16f * D;
-                    int clear = ringColor & 0x00FFFFFF;
-                    shineShader = new android.graphics.LinearGradient(-2 * h, 0, 2 * h, 0,
-                            new int[]{clear, ringColor, ringColor, clear}, new float[]{0f, 0.35f, 0.65f, 1f},
-                            android.graphics.Shader.TileMode.CLAMP);
-                    shineColor = ringColor;
-                    shineD = D;
-                }
-                turn.setRotate(45);
-                turn.postTranslate(x, cy);
-                shineShader.setLocalMatrix(turn);
-                shine.setShader(shineShader);
-                shine.setStyle(Paint.Style.STROKE);
-                shine.setStrokeWidth(w);
-                c.drawCircle(cx, cy, r, shine);
+        if (shineEnv > 0f) {
+            // the streak runs on the ring itself: a soft 45° band of full light, the ring a little thicker in it
+            float D = 2 * holeR;
+            float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(shineF / 60f, 1f)));
+            if (shineShader == null || shineColor != ringColor || shineD != D) {
+                float h = 0.16f * D;
+                int clear = ringColor & 0x00FFFFFF;
+                shineShader = new android.graphics.LinearGradient(-2 * h, 0, 2 * h, 0,
+                        new int[]{clear, ringColor | 0xFF000000, ringColor | 0xFF000000, clear},
+                        new float[]{0f, 0.35f, 0.65f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+                shineColor = ringColor;
+                shineD = D;
             }
+            turn.setRotate(45);
+            turn.postTranslate(x, cy);
+            shineShader.setLocalMatrix(turn);
+            shine.setShader(shineShader);
+            shine.setStyle(Paint.Style.STROKE);
+            shine.setStrokeWidth(RING_W * d + 0.8f * d * shineEnv);
+            c.drawCircle(cx, cy, rr, shine);
         }
 
     }
@@ -306,7 +304,7 @@ final class RingView extends View {
 
     private void drawCompact(Canvas c, float rr) {
         // as tall as the ring's outer edge: the capsule hugs the camera like the iPhone's island
-        float h2 = rr + 1.3f * d, pad = 8 * d, iconS = 18 * d;
+        float h2 = rr + RING_W / 2 * d, pad = 8 * d, iconS = 18 * d;
         circle.set(cx - h2, cy - h2, cx + h2, cy + h2);
         // read notifications: a small capsule with their apps and count while any are left,
         // or (switched off) just the ring, like the iPhone keeps them out of the island
