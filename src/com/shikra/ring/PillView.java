@@ -32,7 +32,10 @@ final class PillView extends View {
     private final RectF start = new RectF(), full = new RectF(), cur = new RectF();
     private float cx, cy, holeR;
 
-    private Drawable icon;
+    private Drawable icon, photo;
+    private static final float PHOTO = 40; // dp
+    private final Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    { badgeBg.setColor(0xFF000000); }
     // cut to width once per show, not on every animation frame
     private CharSequence app = "", title = "", text = "", now = "now";
     private final Paint.FontMetrics fm = new Paint.FontMetrics();
@@ -73,9 +76,11 @@ final class PillView extends View {
     int windowHeight() { return (int) (full.bottom + 6 * d); }
 
     /** Opens (or, if already open, refreshes the text and restarts the timer). */
-    void show(Drawable icon, String app, String title, String text, Runnable onGone) {
+    void show(Drawable icon, Drawable photo, String app, String title, String text, Runnable onGone) {
         this.icon = icon;
-        float left = full.left + 16 * d, appX = left + 22 * d + 8 * d, maxW = full.width() - 32 * d;
+        this.photo = photo;
+        float left = full.left + 16 * d, appX = left + 22 * d + 8 * d;
+        float maxW = full.width() - 32 * d - (photo != null ? PHOTO * d + 10 * d : 0);
         float appMax = cx - holeR - 10 * d - appX;
         this.app = appMax > 20 * d ? cut(app, appP, appMax) : "";
         this.title = cut(title, titleP, maxW);
@@ -138,12 +143,26 @@ final class PillView extends View {
         drawLine(c, app, appP, left + iconS + 8 * d, cy);
         drawLine(c, now, appP, full.right - 18 * d - appP.measureText("now"), cy);
 
-        // below the hole: sender and message
-        float y1 = cy + holeR + 8 * d + 10 * d;
+        // below the hole: the sender's photo (with the app's small icon on its corner), then sender and message
+        float y1 = cy + holeR + 8 * d + 10 * d, textX = left;
+        if (photo != null) {
+            float ps = PHOTO * d, py = y1 + 10.5f * d - ps / 2;
+            photo.setBounds((int) left, (int) py, (int) (left + ps), (int) (py + ps));
+            photo.setAlpha(alpha);
+            photo.draw(c);
+            if (icon != null) {
+                float bs = 15 * d, bx = left + ps - bs + 2 * d, by = py + ps - bs + 2 * d;
+                badgeBg.setAlpha(alpha);
+                c.drawRoundRect(bx - 2 * d, by - 2 * d, bx + bs + 2 * d, by + bs + 2 * d, 5 * d, 5 * d, badgeBg);
+                icon.setBounds((int) bx, (int) by, (int) (bx + bs), (int) (by + bs));
+                icon.draw(c);
+            }
+            textX = left + ps + 10 * d;
+        }
         titleP.setAlpha(alpha);
-        drawLine(c, title, titleP, left, y1);
+        drawLine(c, title, titleP, textX, y1);
         textP.setAlpha((int) (alpha * 0.92f));
-        drawLine(c, text, textP, left, y1 + 21 * d);
+        drawLine(c, text, textP, textX, y1 + 21 * d);
         c.restore();
     }
 

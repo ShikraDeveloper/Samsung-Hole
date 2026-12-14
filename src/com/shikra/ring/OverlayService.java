@@ -500,7 +500,9 @@ public class OverlayService extends AccessibilityService
         }
         ring.animate().alpha(0f).setDuration(120).start();
         pillKey = it.key;
-        pill.show(icon, it.app, lk ? it.app : it.title,
+        // the sender's photo, never on the lock screen (it tells who wrote)
+        android.graphics.drawable.Drawable photo = lk || it.photo == null ? null : ring.photo(it);
+        pill.show(icon, photo, it.app, lk ? it.app : it.title,
                 lk ? "New message" : it.text,
                 this::hidePill);
     }
