@@ -330,6 +330,8 @@ public class OverlayService extends AccessibilityService
 
     /** Lights the screen unless the phone is in a pocket or face down (proximity sensor covered). */
     private void wakeForLight() {
+        // counts tries, not only lights: in a pocket the waits still grow and stop after 7
+        if (++wakes > MAX_WAKES) return; // the rest waits for the next new notification
         SensorManager sm = getSystemService(SensorManager.class);
         Sensor prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         if (prox == null) { wakeNow(); return; }
@@ -350,7 +352,6 @@ public class OverlayService extends AccessibilityService
     @SuppressWarnings("deprecation") // the one way for a service to turn the screen on; released after 1 s
     private void wakeNow() {
         if (screenOn) return;
-        if (++wakes > MAX_WAKES) return; // the rest waits for the next new notification
         lastWake = android.os.SystemClock.elapsedRealtime();
         PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "shikra:light");
@@ -643,7 +644,8 @@ public class OverlayService extends AccessibilityService
             if (!remindPosted) { remindPosted = true; Hub.main.postDelayed(remind, every * 1000L); }
         } else stopRemind();
 
-        if (fresh && notifNew) wakes = 0;
+        // a new message restarts the count, unless the screen lit in the last 5 min (a long chat)
+        if (fresh && notifNew && android.os.SystemClock.elapsedRealtime() - lastWake > 5 * 60_000) wakes = 0;
         // a busy chat lights the screen at most every 30 s; the messages between wait for the next alarm
         if (fresh && notifNew && !screenOn && wakeWanted()) {
             if (android.os.SystemClock.elapsedRealtime() - lastWake >= 30_000) { cancelWake(); wakeForLight(); }
