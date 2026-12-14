@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- screen off: turn the screen on for a moment to show a new notification's light, at the reminder times -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- only if granted by hand over adb: lets the app restore its accessibility service after a boot-time drop -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 

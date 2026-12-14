@@ -5,7 +5,12 @@ import android.app.ActivityOptions;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.app.RemoteInput;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -112,8 +117,13 @@ public class OverlayService extends AccessibilityService
                 Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if (b != null) readBattery(b);
                 flashSys("Battery " + Hub.battery + "%", R.drawable.sys_battery_low, 0xFFF87171);
+            } else if (WAKE_ACTION.equals(a)) {
+                if (!screenOn && wakeWanted()) wakeForLight();
             } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 screenOn = false;
+                Hub.main.removeCallbacks(sleepAgain);
+                woke = false;
+                scheduleWake();
                 hidePill();
                 hidePopup();
                 ring.stopAnim();
@@ -123,11 +133,13 @@ public class OverlayService extends AccessibilityService
                 Hub.main.removeCallbacks(tick);
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 screenOn = true;
+                cancelWake();
                 refresh(false);
                 // waking the phone shows missed notifications the way an LED did; only while the screen is on
                 if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink(sp.getInt(Prefs.LED, Prefs.LED_DEF));
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
+                Hub.main.removeCallbacks(sleepAgain); // you unlocked it: the screen stays yours
                 markSeen(); // the lock screen already showed them; also rebinds an open card with the hidden text
             } else if (Intent.ACTION_POWER_CONNECTED.equals(a)) {
                 Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -193,6 +205,7 @@ public class OverlayService extends AccessibilityService
         f.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
         f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         f.addAction(Intent.ACTION_BATTERY_LOW);
+        f.addAction(WAKE_ACTION);
         register(screenRx, f);
 
         // flashlight: a callback, no polling; the first report per camera is its state at registration
@@ -258,6 +271,71 @@ public class OverlayService extends AccessibilityService
         // not over the island or the card, and not on top of another effect still playing
         if (!pillAdded && !popupAdded && !ring.animating()) ring.pulse(1, false);
         refresh(false); // schedules the next one if it is still unread
+    };
+
+    // screen off: a new or still-unread notification lights the screen for a moment, plays the LED style,
+    // and turns it off again. An alarm, not a timer, as the phone sleeps; Android may space them out in deep sleep.
+    private static final String WAKE_ACTION = "com.shikra.ring.WAKE";
+    private boolean woke;
+    private PendingIntent wakePi;
+
+    private boolean wakeWanted() {
+        Hub.Item top = Hub.top();
+        return top != null && !top.quiet && !seen.contains(top.sig())
+                && sp.getBoolean(Prefs.WAKE, true) && sp.getBoolean(Prefs.PULSE, true);
+    }
+
+    private PendingIntent wakePi() {
+        if (wakePi == null) wakePi = PendingIntent.getBroadcast(this, 0,
+                new Intent(WAKE_ACTION).setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
+        return wakePi;
+    }
+
+    private void scheduleWake() {
+        int every = sp.getInt(Prefs.REMIND, Prefs.REMIND_DEF);
+        if (every <= 0 || !wakeWanted()) return;
+        AlarmManager am = getSystemService(AlarmManager.class);
+        long at = System.currentTimeMillis() + every * 1000L;
+        if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
+    }
+
+    private void cancelWake() {
+        if (wakePi != null) getSystemService(AlarmManager.class).cancel(wakePi);
+    }
+
+    /** Lights the screen unless the phone is in a pocket or face down (proximity sensor covered). */
+    private void wakeForLight() {
+        SensorManager sm = getSystemService(SensorManager.class);
+        Sensor prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        if (prox == null) { wakeNow(); return; }
+        SensorEventListener l = new SensorEventListener() {
+            @Override public void onSensorChanged(SensorEvent e) {
+                sm.unregisterListener(this);
+                Hub.main.removeCallbacksAndMessages(this);
+                if (e.values[0] < prox.getMaximumRange()) scheduleWake(); // covered: try again next time
+                else wakeNow();
+            }
+            @Override public void onAccuracyChanged(Sensor s, int a) {}
+        };
+        sm.registerListener(l, prox, SensorManager.SENSOR_DELAY_NORMAL, Hub.main);
+        // no reading within a second: leave the screen off, try next time
+        Hub.main.postAtTime(() -> { sm.unregisterListener(l); scheduleWake(); }, l, android.os.SystemClock.uptimeMillis() + 1000);
+    }
+
+    @SuppressWarnings("deprecation") // the one way for a service to turn the screen on; released after 1 s
+    private void wakeNow() {
+        if (screenOn) return;
+        PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(
+                PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "shikra:light");
+        w.acquire(1000);
+        woke = true;
+        Hub.main.postDelayed(sleepAgain, 6500); // the LED style runs 5.6 s
+    }
+
+    // we turned the screen on: turn it off again, unless you unlocked it meanwhile
+    private final Runnable sleepAgain = () -> {
+        if (woke && screenOn && locked()) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     };
 
     private void stopRemind() {
@@ -345,6 +423,8 @@ public class OverlayService extends AccessibilityService
         Hub.main.removeCallbacks(endFlash);
         Hub.main.removeCallbacks(seenAfterOpen);
         stopRemind();
+        cancelWake();
+        Hub.main.removeCallbacks(sleepAgain);
         Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
         if (torchCb != null) {
@@ -496,6 +576,7 @@ public class OverlayService extends AccessibilityService
             if (!remindPosted) { remindPosted = true; Hub.main.postDelayed(remind, every * 1000L); }
         } else stopRemind();
 
+        if (fresh && notifNew && !screenOn && wakeWanted()) { cancelWake(); wakeForLight(); }
         if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
             // the ripple runs where it can be seen: now, or once the island has gone and the ring is back
             if (!landscape && !popupAdded) { rippleAfterPill = true; showPill(top); }

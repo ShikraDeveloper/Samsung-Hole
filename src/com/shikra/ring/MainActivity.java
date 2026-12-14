@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
         col.addView(section("Look"));
         col.addView(toggle("Show the island beside the hole", Prefs.SIDES, true));
         col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE, true));
+        col.addView(toggle("Screen off: light up for new and unread notifications", Prefs.WAKE, true));
         col.addView(toggle("Status bar shows notifications as a dot (Samsung setting)", Prefs.DOTS, false));
         col.addView(toggle("After reading, keep a small island with the app icons", Prefs.KEEP, true));
         col.addView(picker("LED style when you wake the phone", Prefs.LED,
