@@ -113,7 +113,10 @@ final class RingView extends View {
 
     private float rippleT = -1f;
     private static final int SWEEPS = 3;
-    private final android.graphics.Path streak = new android.graphics.Path();
+    private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.LinearGradient shineShader;
+    private int shineColor;
+    private float shineD;
     private final android.graphics.Matrix turn = new android.graphics.Matrix();
     // Samsung's easing curves for the swell, the sink and the streak
     private static final android.view.animation.PathInterpolator
@@ -244,19 +247,26 @@ final class RingView extends View {
                 ripple.setStyle(Paint.Style.STROKE);
                 ripple.setStrokeWidth(w);
                 ripple.setColor(ringColor);
-                ripple.setAlpha(77); // 30%: the faint band
+                ripple.setAlpha(115); // 45%: the faint band (Samsung's 30% looked broken on a coloured ring)
                 c.drawCircle(cx, cy, r, ripple);
                 float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(f / 60f, 1f)));
-                // only the streak is turned 45°; the ring stays where it is
-                streak.reset();
-                streak.addRect(x - 0.16f * D, cy - 1.25f * D, x + 0.16f * D, cy + 1.25f * D, android.graphics.Path.Direction.CW);
-                turn.setRotate(45, x, cy);
-                streak.transform(turn);
-                c.save();
-                c.clipPath(streak);
-                ripple.setAlpha(255); // the streak: full light where it crosses the band
-                c.drawCircle(cx, cy, r, ripple);
-                c.restore();
+                // the streak: a 45° band of light with soft edges (a clip gave hard, stepped ends)
+                if (shineShader == null || shineColor != ringColor || shineD != D) {
+                    float h = 0.16f * D;
+                    int clear = ringColor & 0x00FFFFFF;
+                    shineShader = new android.graphics.LinearGradient(-2 * h, 0, 2 * h, 0,
+                            new int[]{clear, ringColor, ringColor, clear}, new float[]{0f, 0.35f, 0.65f, 1f},
+                            android.graphics.Shader.TileMode.CLAMP);
+                    shineColor = ringColor;
+                    shineD = D;
+                }
+                turn.setRotate(45);
+                turn.postTranslate(x, cy);
+                shineShader.setLocalMatrix(turn);
+                shine.setShader(shineShader);
+                shine.setStyle(Paint.Style.STROKE);
+                shine.setStrokeWidth(w);
+                c.drawCircle(cx, cy, r, shine);
             }
         }
 
