@@ -102,10 +102,14 @@ final class RingView extends View {
      * itself: the ring dims and a bright 45° streak sweeps across it. Three sweeps of 1.5 s, then the plain ring
      * stays; never an endless animation.
      */
-    void pulse() {
+    void pulse() { pulse(3); }
+
+    /** The light with n sweeps; a reminder uses one. */
+    void pulse(int n) {
         stopAnim();
+        sweeps = n;
         anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(SWEEPS * 1500L);
+        anim.setDuration(n * 1500L);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
         anim.addUpdateListener(a -> { rippleT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -115,7 +119,10 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
-    private static final int SWEEPS = 3;
+    private int sweeps = 3;
+
+    /** True while a pulse or LED effect plays (a reminder then waits for its next turn). */
+    boolean animating() { return anim != null && anim.isRunning(); }
     /** The ring's line, in dp. */
     static final float RING_W = 1.8f;
     /** The ring's line in whole pixels. */
@@ -181,7 +188,7 @@ final class RingView extends View {
         // new message: Samsung's face-unlock timing, per sweep the ring dims as the streak comes and lights again
         float shineEnv = 0f, shineF = 0f;
         if (rippleT >= 0f) {
-            shineF = (rippleT * SWEEPS) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
+            shineF = (rippleT * sweeps) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
             shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
                     : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
             led *= 1f - 0.6f * shineEnv;

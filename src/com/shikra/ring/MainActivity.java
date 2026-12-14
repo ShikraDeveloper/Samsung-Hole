@@ -83,7 +83,10 @@ public class MainActivity extends Activity {
         col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE, true));
         col.addView(toggle("Status bar shows notifications as a dot (Samsung setting)", Prefs.DOTS, false));
         col.addView(toggle("After reading, keep a small island with the app icons", Prefs.KEEP, true));
-        col.addView(ledPicker());
+        col.addView(picker("LED style when you wake the phone", Prefs.LED,
+                new String[]{"Breathe", "Blink", "Chase", "Dot"}, new int[]{0, 1, 2, 3}, Prefs.LED_DEF));
+        col.addView(picker("Light again while a notification is unread", Prefs.REMIND,
+                new String[]{"Off", "30 sec", "1 min", "2 min"}, new int[]{0, 30, 60, 120}, Prefs.REMIND_DEF));
         col.addView(slider("Space kept for the clock (left)", Prefs.LEFT, Prefs.LEFT_DEF, 40, 160));
         col.addView(slider("Space kept for status icons (right)", Prefs.RIGHT, Prefs.RIGHT_DEF, 40, 180));
         col.addView(slider("Ring gap around the hole", Prefs.EXTRA, Prefs.EXTRA_DEF, 0, 8));
@@ -198,30 +201,31 @@ public class MainActivity extends Activity {
         return s;
     }
 
-    /** LED style when the phone wakes with unseen notifications; picking one plays it on the ring. */
-    private LinearLayout ledPicker() {
+    /** A row of choices for one setting; the LED style one plays the style on the ring when picked. */
+    private LinearLayout picker(String label, String key, String[] names, int[] values, int def) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(8), 0, 0);
-        box.addView(text("LED style when you wake the phone", 14, 0xFFE8EAED, false));
+        box.addView(text(label, 14, 0xFFE8EAED, false));
         LinearLayout row = new LinearLayout(this);
-        String[] names = {"Breathe", "Blink", "Chase", "Dot"};
         TextView[] chips = new TextView[names.length];
         for (int k = 0; k < names.length; k++) {
-            final int style = k;
+            final int pick = k;
             TextView c = text(names[k], 13, 0xFFE8EAED, true);
             c.setGravity(Gravity.CENTER);
             c.setMinHeight(dp(40));
             c.setOnClickListener(v -> {
-                sp.edit().putInt(Prefs.LED, style).apply();
-                paintChips(chips, style);
+                sp.edit().putInt(key, values[pick]).apply();
+                paintChips(chips, pick);
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (k > 0) lp.leftMargin = dp(6);
             row.addView(c, lp);
             chips[k] = c;
         }
-        paintChips(chips, sp.getInt(Prefs.LED, Prefs.LED_DEF));
+        int now = sp.getInt(key, def), on = 0;
+        for (int k = 0; k < values.length; k++) if (values[k] == now) on = k;
+        paintChips(chips, on);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rl.topMargin = dp(8);

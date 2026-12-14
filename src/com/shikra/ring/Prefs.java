@@ -16,6 +16,9 @@ final class Prefs {
     /** How the ring blinks when the phone wakes with unseen notifications: 0 breathe, 1 blink, 2 chase, 3 dot. */
     static final String LED = "led";
     static final int LED_DEF = 2;
+    /** While a notification is unread and the screen is on: one sweep of the light every this many seconds; 0 off. */
+    static final String REMIND = "remind";
+    static final int REMIND_DEF = 30;
     /** Space kept free for the clock (left) and the system icons (right), in dp. */
     static final int LEFT_DEF = 64, RIGHT_DEF = 96, EXTRA_DEF = 1;
 

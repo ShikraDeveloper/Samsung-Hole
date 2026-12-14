@@ -117,6 +117,7 @@ public class OverlayService extends AccessibilityService
                 hidePill();
                 hidePopup();
                 ring.stopAnim();
+                stopRemind();
                 ring.clearIcons();
                 if (popup != null) popup.clearIcons(); // with the ring's: an updated app shows its new icon
                 Hub.main.removeCallbacks(tick);
@@ -249,6 +250,19 @@ public class OverlayService extends AccessibilityService
     private boolean hasUnseen() {
         for (Hub.Item i : Hub.items) if (!i.quiet && !seen.contains(i.sig())) return true;
         return false;
+    }
+
+    private boolean remindPosted;
+    private final Runnable remind = () -> {
+        remindPosted = false;
+        // not over the island or the card, and not on top of another effect still playing
+        if (!pillAdded && !popupAdded && !ring.animating()) ring.pulse(1);
+        refresh(false); // schedules the next one if it is still unread
+    };
+
+    private void stopRemind() {
+        Hub.main.removeCallbacks(remind);
+        remindPosted = false;
     }
 
     private void markSeen() {
@@ -429,6 +443,7 @@ public class OverlayService extends AccessibilityService
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences s, String key) {
+        if (Prefs.REMIND.equals(key)) stopRemind(); // the next reminder uses the new interval
         refresh(false);
         if (Prefs.LED.equals(key)) ring.blink(s.getInt(key, Prefs.LED_DEF)); // preview the style just picked
     }
@@ -470,6 +485,13 @@ public class OverlayService extends AccessibilityService
             if (!active) hidePopup();
             else popup.bind(false);
         }
+
+        // reminder: while the newest notification is unread and the screen is on, a sweep every few seconds;
+        // a timer only while the screen is on, so it never wakes the phone
+        int every = sp.getInt(Prefs.REMIND, Prefs.REMIND_DEF);
+        if (notifNew && screenOn && !landscape && every > 0 && sp.getBoolean(Prefs.PULSE, true)) {
+            if (!remindPosted) { remindPosted = true; Hub.main.postDelayed(remind, every * 1000L); }
+        } else stopRemind();
 
         if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
             // the ripple runs where it can be seen: now, or once the island has gone and the ring is back
