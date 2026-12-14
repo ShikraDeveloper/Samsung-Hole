@@ -370,6 +370,12 @@ public class OverlayService extends AccessibilityService
         layout();
     }
 
+    private boolean isActivity(String pkg, CharSequence cls) {
+        if (cls == null) return false;
+        try { getPackageManager().getActivityInfo(new android.content.ComponentName(pkg, cls.toString()), 0); return true; }
+        catch (Exception notOne) { return false; }
+    }
+
     private void hideCover() {
         removeView(cover, coverAdded);
         coverAdded = false;
@@ -426,7 +432,10 @@ public class OverlayService extends AccessibilityService
         String ime = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         if (p.equals("com.android.systemui") || p.equals(getPackageName()) || (ime != null && ime.startsWith(p + "/"))) return;
         // a call or an alarm took the screen we lit: it is theirs now, lift the black and do not lock it
-        if (woke && !p.equals(fgAtWake)) { woke = false; Hub.main.removeCallbacks(sleepAgain); hideCover(); }
+        // (only a real app screen: the always-on display also reports a window as the screen wakes)
+        if (woke && !p.equals(fgAtWake) && isActivity(p, e.getClassName())) {
+            woke = false; Hub.main.removeCallbacks(sleepAgain); hideCover();
+        }
         fgPkg = p;
     }
 
