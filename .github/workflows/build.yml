@@ -14,10 +14,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check the one-time-code finder
+      - name: Check the one-time-code finder and the "new message" rule
         run: |
           javac -d /tmp/otp src/com/shikra/ring/Otp.java
           java -cp /tmp/otp com.shikra.ring.Otp
+          javac -d /tmp/otp src/com/shikra/ring/Fresh.java
+          java -cp /tmp/otp com.shikra.ring.Fresh
       - name: Build
         env:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}

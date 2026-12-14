@@ -57,7 +57,7 @@ final class Hub {
         boolean group;
 
         /** Changes for a new message, not for a silent re-post; used for "fresh" and for "seen". */
-        String sig() { return key + "|" + when + "|" + text; }
+        String sig() { return Fresh.sig(key, when, text); }
         PendingIntent content;
         Notification.Action reply;
         List<Notification.Action> actions = new ArrayList<>();
@@ -89,7 +89,7 @@ final class Hub {
         for (Item i : newItems) {
             String sig = i.sig();
             now.put(i.key, sig);
-            if (seen != null && !i.quiet && !sig.equals(seen.get(i.key))) fresh = true;
+            if (Fresh.isNew(seen, i.key, sig, i.quiet)) fresh = true;
         }
         if (seen == null || !now.isEmpty()) seen = now;
         items = newItems;
