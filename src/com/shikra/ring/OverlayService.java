@@ -280,6 +280,10 @@ public class OverlayService extends AccessibilityService
     // and turns it off again. An alarm, not a timer, as the phone sleeps; Android may space them out in deep sleep.
     private static final String WAKE_ACTION = "com.shikra.ring.WAKE";
     private boolean woke;
+    private String fgAtWake;
+    // a few lights per new notification (10 x 30 s = 5 min), not all night
+    private static final int MAX_WAKES = 10;
+    private int wakes;
     private PendingIntent wakePi;
 
     private boolean wakeWanted() {
@@ -296,7 +300,7 @@ public class OverlayService extends AccessibilityService
 
     private void scheduleWake() {
         int every = sp.getInt(Prefs.REMIND, Prefs.REMIND_DEF);
-        if (every <= 0 || !wakeWanted()) return;
+        if (every <= 0 || wakes >= MAX_WAKES || !wakeWanted()) return;
         AlarmManager am = getSystemService(AlarmManager.class);
         long at = System.currentTimeMillis() + every * 1000L;
         if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
@@ -329,17 +333,22 @@ public class OverlayService extends AccessibilityService
     @SuppressWarnings("deprecation") // the one way for a service to turn the screen on; released after 1 s
     private void wakeNow() {
         if (screenOn) return;
+        if (++wakes > MAX_WAKES) return; // the rest waits for the next new notification
         PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "shikra:light");
         w.acquire(1000);
         woke = true;
+        fgAtWake = fgPkg;
         showCover();
         Hub.main.postDelayed(sleepAgain, 6500); // the LED style runs 5.6 s
     }
 
     // we turned the screen on: turn it off again, unless you unlocked it meanwhile
     private final Runnable sleepAgain = () -> {
-        if (woke && screenOn) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        if (!woke || !screenOn) return;
+        // ringing or on a call: never turn that screen off
+        if (getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) { woke = false; hideCover(); return; }
+        performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     };
 
     // while we light the screen it stays black (OLED pixels off), only the ring above shows; a touch lifts it
@@ -416,6 +425,8 @@ public class OverlayService extends AccessibilityService
         // the shade, the keyboard and this app's own windows are not "the app you are in"
         String ime = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         if (p.equals("com.android.systemui") || p.equals(getPackageName()) || (ime != null && ime.startsWith(p + "/"))) return;
+        // a call or an alarm took the screen we lit: it is theirs now, lift the black and do not lock it
+        if (woke && !p.equals(fgAtWake)) { woke = false; Hub.main.removeCallbacks(sleepAgain); hideCover(); }
         fgPkg = p;
     }
 
@@ -605,6 +616,7 @@ public class OverlayService extends AccessibilityService
             if (!remindPosted) { remindPosted = true; Hub.main.postDelayed(remind, every * 1000L); }
         } else stopRemind();
 
+        if (fresh && notifNew) wakes = 0;
         if (fresh && notifNew && !screenOn && wakeWanted()) { cancelWake(); wakeForLight(); }
         if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
             // the ripple runs where it can be seen: now, or once the island has gone and the ring is back
