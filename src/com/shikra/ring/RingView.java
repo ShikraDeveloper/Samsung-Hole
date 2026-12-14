@@ -316,7 +316,10 @@ final class RingView extends View {
         if (shineEnv > 0f) {
             // the streak runs on the solid ring: a brighter, near-white band with short soft ends, a little thicker
             float D = 2 * holeR;
-            float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(shineF / 60f, 1f)));
+            float u = SWEEP.getInterpolation(Math.min(shineF / 60f, 1f));
+            // every other sweep runs back the way the last one came, to and fro
+            if (((int) ((rippleT - igniteMs) / sweepMs)) % 2 == 1) u = 1f - u;
+            float x = cx + D * (-1.07f + 2.11f * u);
             if (shineShader == null || shineColor != ringColor || shineD != D) {
                 float h = 0.16f * D;
                 int hi = blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f); // near-white
