@@ -284,6 +284,7 @@ public class OverlayService extends AccessibilityService
     // each wait twice the last (30 s, 1, 2, 4, 8, then 15 min): 7 lights over about half an hour
     private static final int MAX_WAKES = 7;
     private int wakes;
+    private long lastWake = -30_000;
     private PendingIntent wakePi;
 
     private boolean wakeWanted() {
@@ -309,9 +310,10 @@ public class OverlayService extends AccessibilityService
         if (every <= 0 || wakes >= MAX_WAKES || !wakeWanted()) return;
         AlarmManager am = getSystemService(AlarmManager.class);
         long wait = Math.min(every * 1000L << Math.max(0, wakes - 1), 15 * 60_000L);
-        long at = System.currentTimeMillis() + wait;
-        if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
+        // time since boot, not the wall clock, so a clock or time zone change does not move it
+        long at = android.os.SystemClock.elapsedRealtime() + wait;
+        if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wakePi());
+        else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wakePi());
     }
 
     private void cancelWake() {
@@ -341,6 +343,7 @@ public class OverlayService extends AccessibilityService
     private void wakeNow() {
         if (screenOn) return;
         if (++wakes > MAX_WAKES) return; // the rest waits for the next new notification
+        lastWake = android.os.SystemClock.elapsedRealtime();
         PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "shikra:light");
         w.acquire(1000);
@@ -634,7 +637,11 @@ public class OverlayService extends AccessibilityService
         } else stopRemind();
 
         if (fresh && notifNew) wakes = 0;
-        if (fresh && notifNew && !screenOn && wakeWanted()) { cancelWake(); wakeForLight(); }
+        // a busy chat lights the screen at most every 30 s; the messages between wait for the next alarm
+        if (fresh && notifNew && !screenOn && wakeWanted()) {
+            if (android.os.SystemClock.elapsedRealtime() - lastWake >= 30_000) { cancelWake(); wakeForLight(); }
+            else scheduleWake();
+        }
         if (fresh && notifNew && screenOn && sp.getBoolean(Prefs.PULSE, true)) {
             // the ripple runs where it can be seen: now, or once the island has gone and the ring is back
             if (!landscape && !popupAdded) { rippleAfterPill = true; showPill(top); }
