@@ -125,6 +125,14 @@ final class RingView extends View {
     boolean animating() { return anim != null && anim.isRunning(); }
     /** The ring's line, in dp. */
     static final float RING_W = 1.8f;
+    /** a mixed toward b by t (0 = a, 1 = b), per colour channel. */
+    private static int blend(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
+        int g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
+        int bl = (int) ((a & 255) + ((b & 255) - (a & 255)) * t);
+        return 0xFF000000 | r << 16 | g << 8 | bl;
+    }
+
     /** The ring's line in whole pixels. */
     private final float lw;
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -185,13 +193,12 @@ final class RingView extends View {
             } else if (ledStyle == 2) fx = 0.2f;
             led = 1f + (fx - 1f) * env;
         }
-        // new message: Samsung's face-unlock timing, per sweep the ring dims as the streak comes and lights again
+        // new message: Samsung's face-unlock timing; the ring stays solid, the streak's light rises and falls
         float shineEnv = 0f, shineF = 0f;
         if (rippleT >= 0f) {
             shineF = (rippleT * sweeps) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
             shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
                     : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
-            led *= 1f - 0.6f * shineEnv;
         }
         // capsule moved or resized: a growing one is tappable at once (the island covers that moment);
         // a shrinking one moves its tap window after the morph, as moving a window stalls ~20 ms and drops frames
@@ -259,15 +266,15 @@ final class RingView extends View {
         }
 
         if (shineEnv > 0f) {
-            // the streak runs on the ring itself: a soft 45° band of full light, the ring a little thicker in it
+            // the streak runs on the solid ring: a brighter, near-white band with short soft ends, a little thicker
             float D = 2 * holeR;
             float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(shineF / 60f, 1f)));
             if (shineShader == null || shineColor != ringColor || shineD != D) {
                 float h = 0.16f * D;
-                int clear = ringColor & 0x00FFFFFF;
-                shineShader = new android.graphics.LinearGradient(-2 * h, 0, 2 * h, 0,
-                        new int[]{clear, ringColor | 0xFF000000, ringColor | 0xFF000000, clear},
-                        new float[]{0f, 0.35f, 0.65f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+                int hi = blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f);
+                shineShader = new android.graphics.LinearGradient(-1.2f * h, 0, 1.2f * h, 0,
+                        new int[]{hi & 0x00FFFFFF, hi, hi, hi & 0x00FFFFFF},
+                        new float[]{0f, 0.12f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
                 shineColor = ringColor;
                 shineD = D;
             }
@@ -275,6 +282,7 @@ final class RingView extends View {
             turn.postTranslate(x, cy);
             shineShader.setLocalMatrix(turn);
             shine.setShader(shineShader);
+            shine.setAlpha((int) (255 * shineEnv));
             shine.setStyle(Paint.Style.STROKE);
             shine.setStrokeWidth(lw + 0.8f * d * shineEnv);
             // on a progress ring (timer, download) only the filled part lights up
