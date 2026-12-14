@@ -13,7 +13,7 @@ final class Prefs {
     static final String KEEP = "keepSeen";
     /** True while the user has the accessibility service on; false once they turn it off. */
     static final String WANTED = "a11yWanted";
-    /** How the ring blinks when the phone wakes with unseen notifications: 0 breathe, 1 blink, 2 chase, 3 dot. */
+    /** How the ring blinks when the phone wakes with unseen notifications: 0 breathe, 1 blink, 2 chase, 3 dot, 4 shine. */
     static final String LED = "led";
     static final int LED_DEF = 2;
     /** While a notification is unread and the screen is on: one sweep of the light every this many seconds; 0 off. */

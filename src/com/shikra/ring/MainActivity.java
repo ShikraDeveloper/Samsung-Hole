@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         col.addView(toggle("Status bar shows notifications as a dot (Samsung setting)", Prefs.DOTS, false));
         col.addView(toggle("After reading, keep a small island with the app icons", Prefs.KEEP, true));
         col.addView(picker("LED style when you wake the phone", Prefs.LED,
-                new String[]{"Breathe", "Blink", "Chase", "Dot"}, new int[]{0, 1, 2, 3}, Prefs.LED_DEF));
+                new String[]{"Breathe", "Blink", "Chase", "Dot", "Shine"}, new int[]{0, 1, 2, 3, 4}, Prefs.LED_DEF));
         col.addView(picker("Light again while a notification is unread", Prefs.REMIND,
                 new String[]{"Off", "30 sec", "1 min", "2 min"}, new int[]{0, 30, 60, 120}, Prefs.REMIND_DEF));
         col.addView(picker("Ring thickness", Prefs.RING,

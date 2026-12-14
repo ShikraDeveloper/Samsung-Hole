@@ -170,8 +170,9 @@ final class RingView extends View {
 
     private static float easeInOut(float t) { return t < 0.5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2; }
 
-    /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot. */
+    /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot, 4 shine. */
     void blink(int style) {
+        if (style == 4) { pulse(4, false); return; } // the new-message shine, four sweeps
         stopAnim();
         ledStyle = style;
         anim = ValueAnimator.ofFloat(0f, 1f);
@@ -211,20 +212,20 @@ final class RingView extends View {
         if (sides) drawCompact(c, rr);
         else box.setEmpty();
 
-        // LED effect: four slow cycles; breathe and blink dim the whole ring, chase and dot leave it dim or as is
-        float led = 1f, env = 0f;
+        // LED effect: four slow cycles; the ring stays solid, breathe and blink brighten it toward white
+        float whiten = 0f, env = 0f;
         if (ledT >= 0f) {
             // envelope: fades in over the first 0.4 s and back into the plain ring over the last 0.8 s
             env = ledT < 0.07f ? easeInOut(ledT / 0.07f) : ledT > 0.86f ? 1f - easeInOut((ledT - 0.86f) / 0.14f) : 1f;
             float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT); // 1 at the start of each cycle
             float fx = 1f;
-            if (ledStyle == 0) fx = 0.08f + 0.92f * wave;
+            if (ledStyle == 0) whiten = 0.55f * wave * env;
             else if (ledStyle == 1) {
-                // a real LED's flash: quick to light, slow to fade, then dark
+                // a real LED's flash: quick to light, slow to fade, then plain
                 float s = (ledT * 4) % 1f;
-                fx = s < 0.12f ? easeInOut(s / 0.12f) : s < 0.4f ? 1f : s < 0.75f ? 1f - 0.92f * easeInOut((s - 0.4f) / 0.35f) : 0.08f;
-            } else if (ledStyle == 2) fx = 0.2f;
-            led = 1f + (fx - 1f) * env;
+                fx = s < 0.12f ? easeInOut(s / 0.12f) : s < 0.4f ? 1f : s < 0.75f ? 1f - easeInOut((s - 0.4f) / 0.35f) : 0f;
+                whiten = 0.75f * fx * env;
+            }
         }
         // new message: Samsung's face-unlock timing; the ring stays solid, the streak's light rises and falls
         // rippleT: ms since the light started; first the ring lights up from the top, then the sweeps
@@ -255,15 +256,14 @@ final class RingView extends View {
                         new int[]{0x00000000, 0x00000000, glowColor | 0xFF000000, 0x00000000},
                         new float[]{0f, (rr - lw / 2) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
             }
-            glow.setAlpha(Math.min(255, (int) (210 * 0.55f * led * ignite)));
+            glow.setAlpha(Math.min(255, (int) (210 * 0.55f * ignite)));
             c.drawCircle(cx, cy, outer, glow);
         }
 
         // ring: live progress, else full ring in the notification colour
         int ringColor = live != null ? live.color : top.color;
         float prog = live != null ? Hub.ringProgress(live) : -1f;
-        ring.setColor(ringColor);
-        ring.setAlpha((int) (255 * led));
+        ring.setColor(whiten > 0f ? blend(ringColor | 0xFF000000, 0xFFFFFFFF, whiten) : ringColor);
         if (prog >= 0f) {
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
             c.drawCircle(cx, cy, rr, track);
@@ -282,12 +282,12 @@ final class RingView extends View {
             // chase: a comet, bright head and a soft tail, four rounds, gently speeding up and slowing down
             if (ringColor != cometColor || cx != cometCx) {
                 cometColor = ringColor; cometCx = cx;
-                int clear = ringColor & 0x00FFFFFF;
+                int hi = blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.6f), clear = hi & 0x00FFFFFF;
                 comet.setStyle(Paint.Style.STROKE);
                 comet.setStrokeCap(Paint.Cap.ROUND);
                 comet.setStrokeWidth(ring.getStrokeWidth());
                 comet.setShader(new android.graphics.SweepGradient(cx, cy,
-                        new int[]{clear, ringColor | 0xFF000000, clear}, new float[]{0f, 110f / 360f, 1f}));
+                        new int[]{clear, hi, clear}, new float[]{0f, 110f / 360f, 1f}));
             }
             float head = -90f + 360f * 4 * easeInOut(ledT);
             comet.setAlpha((int) (255 * env));
@@ -296,13 +296,17 @@ final class RingView extends View {
             c.rotate(head - 110f, cx, cy); // the gradient's bright end sits on the head
             c.drawArc(oval, 0f, 110f, false, comet);
             c.restore();
+            // a white tip on the head, as when the ring lights up
+            double a = Math.toRadians(head);
+            nib.setAlpha((int) (255 * env));
+            c.drawCircle(cx + rr * (float) Math.cos(a), cy + rr * (float) Math.sin(a), lw * 0.65f, nib);
+            nib.setAlpha(255);
         } else if (ledT >= 0f && ledStyle == 3) {
             // dot: a small LED at the hole's upper right corner
             float wave = 0.5f + 0.5f * (float) Math.cos(2 * Math.PI * 4 * ledT);
             float off = (rr + 4 * d) * 0.7071f;
-            ledDot.setColor(ringColor);
-            ledDot.setAlpha((int) (255 * (0.1f + 0.9f * wave) * env));
-            ledDot.setShadowLayer(4 * d, 0, 0, ringColor);
+            ledDot.setColor(blend(ringColor | 0xFF000000, 0xFFFFFFFF, 0.3f)); // crisp, no glow
+            ledDot.setAlpha((int) (255 * (0.15f + 0.85f * wave) * env));
             c.drawCircle(cx + off, cy - off, 3.5f * d, ledDot);
         }
 
