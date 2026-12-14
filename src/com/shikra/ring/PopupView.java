@@ -109,11 +109,14 @@ final class PopupView extends LinearLayout {
     }
 
     /** Header: colour chip, app name, close button. */
-    private void header(int color, String app, String sub) {
+    private void header(int color, String pkg, String app, String sub) {
         LinearLayout h = row();
-        View chip = new View(getContext());
-        chip.setBackground(round(color, 6, 0));
-        h.addView(chip, new LayoutParams(dp(18), dp(18)));
+        // the app's own icon; a colour chip only if it has none
+        android.graphics.Bitmap bm = pkg == null ? null : rowIcon(pkg);
+        View chip;
+        if (bm != null) { ImageView iv = new ImageView(getContext()); iv.setImageBitmap(bm); chip = iv; }
+        else { chip = new View(getContext()); chip.setBackground(round(color, 6, 0)); }
+        h.addView(chip, new LayoutParams(dp(20), dp(20)));
         TextView name = tv(app, 12, 0xFFC9D2DB, true);
         LayoutParams nl = wrap();
         nl.leftMargin = dp(8);
@@ -275,7 +278,7 @@ final class PopupView extends LinearLayout {
     }
 
     private void bindItem(Hub.Item it) {
-        header(it.color, it.app, Hub.items.size() > 1 ? Hub.items.size() + " new" : "now");
+        header(it.color, it.pkg, it.app, Hub.items.size() > 1 ? Hub.items.size() + " new" : "now");
 
         LinearLayout who = row();
         String title = locked ? it.app : it.title; // the sender is private too, like Samsung's lock screen
@@ -425,7 +428,7 @@ final class PopupView extends LinearLayout {
     }
 
     private void bindLive(Hub.Live lv) {
-        header(lv.color, lv.app != null ? lv.app : Hub.kindLabel(lv), Hub.kindLabel(lv));
+        header(lv.color, lv.pkg, lv.app != null ? lv.app : Hub.kindLabel(lv), Hub.kindLabel(lv));
 
         LinearLayout main = row();
         TextView label = tv(lv.label == null ? "" : lv.label, 17, 0xFFF1F3F5, true);
