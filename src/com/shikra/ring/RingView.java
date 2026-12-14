@@ -270,7 +270,11 @@ final class RingView extends View {
             shine.setShader(shineShader);
             shine.setStyle(Paint.Style.STROKE);
             shine.setStrokeWidth(lw + 0.8f * d * shineEnv);
-            c.drawCircle(cx, cy, rr, shine);
+            // on a progress ring (timer, download) only the filled part lights up
+            if (prog >= 0f) {
+                oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
+                c.drawArc(oval, -90f, 360f * Math.max(0.02f, prog), false, shine);
+            } else c.drawCircle(cx, cy, rr, shine);
         }
 
     }

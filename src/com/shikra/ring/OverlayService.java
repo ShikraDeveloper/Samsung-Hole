@@ -621,7 +621,9 @@ public class OverlayService extends AccessibilityService
             // music pauses while the voice message plays and resumes after it
             voiceFocus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(aa).setOnAudioFocusChangeListener(ch -> {
-                        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) stopVoice();
+                        // a call's ringtone or navigation takes it for a moment (transient): stop too
+                        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS
+                                || ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) stopVoice();
                     }).build();
             getSystemService(android.media.AudioManager.class).requestAudioFocus(voiceFocus);
             android.media.MediaPlayer p = voice = new android.media.MediaPlayer();
