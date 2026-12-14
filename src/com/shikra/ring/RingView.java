@@ -94,11 +94,14 @@ final class RingView extends View {
     }
 
     /** A few pulses when something new arrives, then a steady glow. No endless animation. */
-    /** New message: two thin rings of light spread out from the ring and fade, like a ripple on water. */
+    /**
+     * New message: Samsung's face-unlock light (One UI's punch_hole_ic_circle), in the app's colour. A thin band
+     * swells out of the ring and sinks back, faint, while a bright 45° streak sweeps across it; one second.
+     */
     void pulse() {
         stopAnim();
         anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(1500);
+        anim.setDuration(1017); // 61 frames at 60 fps, as Samsung's
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
         anim.addUpdateListener(a -> { rippleT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -108,6 +111,11 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
+    // Samsung's easing curves for the swell, the sink and the streak
+    private static final android.view.animation.PathInterpolator
+            SWELL = new android.view.animation.PathInterpolator(0.33f, 0f, 0.5f, 1f),
+            SINK = new android.view.animation.PathInterpolator(0.1f, 0f, 0.833f, 1f),
+            SWEEP = new android.view.animation.PathInterpolator(0.33f, 0f, 0.1f, 1f);
     private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG), comet = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int cometColor;
     private float cometCx = -1;
@@ -223,17 +231,25 @@ final class RingView extends View {
         }
 
         if (rippleT >= 0f) {
-            // two rings of light spread out and fade; smaller beside the capsule, so they stay near the hole
-            float spread = (sides ? 10 : 16) * d;
-            ripple.setStyle(Paint.Style.STROKE);
-            ripple.setColor(ringColor);
-            for (float o : new float[]{0f, 0.22f}) {
-                float u = (rippleT - o) / 0.75f;
-                if (u <= 0f || u >= 1f) continue;
-                float e = easeOut(u);
-                ripple.setAlpha((int) (200 * (1f - u)));
-                ripple.setStrokeWidth((2.6f - 1.6f * u) * d);
-                c.drawCircle(cx, cy, rr + e * spread, ripple);
+            // Samsung's numbers, in units of the hole's diameter D: the band grows to 7% of D in frames 0-9
+            // and is gone by frame 53; the streak is 0.48 D wide and travels from -1.07 D to +1.04 D
+            float f = rippleT * 61f, D = 2 * holeR;
+            float w = 0.07f * D * (f < 9 ? SWELL.getInterpolation(f / 9f)
+                    : f < 53 ? 1f - SINK.getInterpolation((f - 9f) / 44f) : 0f);
+            if (w > 0.2f * d) {
+                float r = rr + 1.3f * d + w / 2; // just outside the ring
+                ripple.setStyle(Paint.Style.STROKE);
+                ripple.setStrokeWidth(w);
+                ripple.setColor(ringColor);
+                ripple.setAlpha(77); // 30%: the faint band
+                c.drawCircle(cx, cy, r, ripple);
+                float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(f / 60f, 1f)));
+                c.save();
+                c.rotate(45, x, cy);
+                c.clipRect(x - 0.24f * D, cy - 1.25f * D, x + 0.24f * D, cy + 1.25f * D);
+                ripple.setAlpha(255); // the streak: full light where it crosses the band
+                c.drawCircle(cx, cy, r, ripple);
+                c.restore();
             }
         }
 
