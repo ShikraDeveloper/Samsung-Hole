@@ -56,9 +56,11 @@ final class RingView extends View {
         d = c.getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeCap(Paint.Cap.ROUND);
-        ring.setStrokeWidth(RING_W * d);
+        // whole pixels: a 5.06 px line spreads each edge over two half-lit pixels
+        lw = Math.max(1, Math.round(RING_W * d));
+        ring.setStrokeWidth(lw);
         track.setStyle(Paint.Style.STROKE);
-        track.setStrokeWidth(RING_W * d);
+        track.setStrokeWidth(lw);
         track.setColor(0x40FFFFFF);
         tp.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
                 12.5f, c.getResources().getDisplayMetrics()));
@@ -72,8 +74,9 @@ final class RingView extends View {
 
     void setGeometry(int w, float cx, float cy, float holeR) {
         this.width = w;
-        this.cx = cx;
-        this.cy = cy;
+        // on the pixel grid, so the ring's edges fall on pixel edges and stay sharp
+        this.cx = Math.round(cx);
+        this.cy = Math.round(cy);
         this.holeR = holeR;
         invalidate();
     }
@@ -115,6 +118,8 @@ final class RingView extends View {
     private static final int SWEEPS = 3;
     /** The ring's line, in dp. */
     static final float RING_W = 1.8f;
+    /** The ring's line in whole pixels. */
+    private final float lw;
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
     private android.graphics.LinearGradient shineShader;
     private int shineColor;
@@ -154,7 +159,7 @@ final class RingView extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (live == null && top == null) return;
-        float rr = holeR + RING_W / 2 * d + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
+        float rr = Math.round(holeR) + lw / 2 + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
         if (sides) drawCompact(c, rr);
         else box.setEmpty();
 
@@ -194,12 +199,12 @@ final class RingView extends View {
         if (top != null) glowColor = top.color;
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
-            float outer = rr + (!box.isEmpty() ? RING_W / 2 : 10) * d; // with the capsule, keep the glow inside it
+            float outer = rr + (!box.isEmpty() ? lw / 2 : 10 * d); // with the capsule, keep the glow inside it
             if (glowColor != shaderColor || outer != shaderOuter || cx != shaderCx) {
                 shaderColor = glowColor; shaderOuter = outer; shaderCx = cx;
                 glow.setShader(new RadialGradient(cx, cy, outer,
                         new int[]{0x00000000, 0x00000000, glowColor | 0xFF000000, 0x00000000},
-                        new float[]{0f, (rr - 1.5f * d) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
+                        new float[]{0f, (rr - lw / 2) / outer, rr / outer, 1f}, Shader.TileMode.CLAMP));
             }
             glow.setAlpha(Math.min(255, (int) (210 * 0.55f * led)));
             c.drawCircle(cx, cy, outer, glow);
@@ -264,7 +269,7 @@ final class RingView extends View {
             shineShader.setLocalMatrix(turn);
             shine.setShader(shineShader);
             shine.setStyle(Paint.Style.STROKE);
-            shine.setStrokeWidth(RING_W * d + 0.8f * d * shineEnv);
+            shine.setStrokeWidth(lw + 0.8f * d * shineEnv);
             c.drawCircle(cx, cy, rr, shine);
         }
 
@@ -304,7 +309,7 @@ final class RingView extends View {
 
     private void drawCompact(Canvas c, float rr) {
         // as tall as the ring's outer edge: the capsule hugs the camera like the iPhone's island
-        float h2 = rr + RING_W / 2 * d, pad = 8 * d, iconS = 18 * d;
+        float h2 = rr + lw / 2, pad = 8 * d, iconS = 18 * d;
         circle.set(cx - h2, cy - h2, cx + h2, cy + h2);
         // read notifications: a small capsule with their apps and count while any are left,
         // or (switched off) just the ring, like the iPhone keeps them out of the island
