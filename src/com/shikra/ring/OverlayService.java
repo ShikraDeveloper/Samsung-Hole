@@ -597,8 +597,50 @@ public class OverlayService extends AccessibilityService
         popup.collapse(this::hidePopup);
     }
 
+    // ---------------- voice messages ----------------
+
+    private android.media.MediaPlayer voice;
+    private String voiceUri;
+    private java.util.function.Consumer<Boolean> voiceUi;
+
+    /**
+     * Plays a chat's voice message from the address the app put in its notification; a second tap stops it.
+     * If Android does not let us read it, the chat opens in its app instead.
+     */
+    void playVoice(String uri, Hub.Item it, java.util.function.Consumer<Boolean> ui) {
+        boolean same = uri.equals(voiceUri);
+        stopVoice();
+        if (same) return;
+        voiceUri = uri;
+        voiceUi = ui;
+        try {
+            android.media.MediaPlayer p = voice = new android.media.MediaPlayer();
+            p.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            p.setDataSource(this, android.net.Uri.parse(uri));
+            p.setOnPreparedListener(android.media.MediaPlayer::start);
+            p.setOnCompletionListener(x -> stopVoice());
+            p.setOnErrorListener((x, w, e) -> { stopVoice(); open(it.content, it.pkg); return true; });
+            p.prepareAsync();
+            ui.accept(true);
+        } catch (Exception e) {
+            Log.w("ShikraRing", "voice message not readable, opening the chat", e);
+            stopVoice();
+            open(it.content, it.pkg);
+        }
+    }
+
+    private void stopVoice() {
+        if (voice != null) { try { voice.release(); } catch (Exception ignored) {} voice = null; }
+        if (voiceUi != null) voiceUi.accept(false);
+        voiceUi = null;
+        voiceUri = null;
+    }
+
     /** Closed at once: screen off, rotation, an app opening. */
     void hidePopup() {
+        stopVoice();
         popupClosing = false;
         if (popup != null) popup.stopAnim();
         if (!popupAdded) return;

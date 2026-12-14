@@ -305,6 +305,8 @@ final class PopupView extends LinearLayout {
         List<String> mine = locked ? null : svc.sent.get(it.key);
         if (locked || it.msgs.isEmpty()) addBubble(chat, locked ? "Unlock to read" : it.text, false);
         else for (String[] m : it.msgs) {
+            // a voice message: plays right here
+            if (m[2] != null && m[3] != null && m[3].startsWith("audio/")) { addVoice(chat, it, m); continue; }
             // a chat: its last messages; in a group each names its sender; null sender = the user's own
             if (m[0] == null) { addBubble(chat, m[1], true); if (mine != null) mine.remove(m[1]); continue; }
             if (!it.group || m[0].isEmpty()) { addBubble(chat, m[1], false); continue; }
@@ -373,12 +375,16 @@ final class PopupView extends LinearLayout {
             b.setSingleLine(true);
             b.setEllipsize(TextUtils.TruncateAt.END);
             b.setOnClickListener(v -> { svc.runAction(a); svc.hidePopup(); });
-            acts.addView(b, weight(n == 0 ? 0 : 8));
+            LayoutParams bl = weight(n == 0 ? 0 : 8);
+            bl.height = dp(42); // single-line resets the min height: all buttons the same height
+            acts.addView(b, bl);
             n++;
         }
         TextView dismiss = button("Dismiss", 0xFF2E3136, 0xFFF1F3F5);
         dismiss.setOnClickListener(v -> { svc.dismiss(it); svc.closePopup(); });
-        acts.addView(dismiss, weight(n == 0 ? 0 : 8));
+        LayoutParams dl = weight(n == 0 ? 0 : 8);
+        dl.height = dp(42);
+        acts.addView(dismiss, dl);
         addView(acts, top(10));
 
         TextView open = tv("Open in " + it.app, 12, 0xFF8A9199, false);
@@ -386,6 +392,19 @@ final class PopupView extends LinearLayout {
         open.setPadding(0, dp(10), 0, dp(2));
         open.setOnClickListener(v -> svc.open(it.content, it.pkg));
         addView(open, top(4));
+    }
+
+    /** A voice message: "▶ Voice message · 0:09"; a tap plays it here, another stops it. */
+    private void addVoice(LinearLayout chat, Hub.Item it, String[] m) {
+        java.util.regex.Matcher dm = java.util.regex.Pattern.compile("\\((\\d+:\\d\\d)\\)").matcher(m[1]);
+        String base = "Voice message" + (dm.find() ? "  ·  " + dm.group(1) : "");
+        if (it.group && m[0] != null && !m[0].isEmpty()) base = m[0] + "  ·  " + base;
+        final String label = base;
+        addBubble(chat, "\u25B6  " + label, m[0] == null);
+        TextView b = (TextView) chat.getChildAt(chat.getChildCount() - 1);
+        b.setTextColor(RingView.lighten(it.color));
+        b.setOnClickListener(v -> svc.playVoice(m[2], it, playing ->
+                b.setText((playing ? "\u23F8  " : "\u25B6  ") + label + (m[0] == null ? "  \u2713\u2713" : ""))));
     }
 
     private void addBubble(LinearLayout chat, CharSequence text, boolean mine) {

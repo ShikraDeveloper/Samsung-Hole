@@ -49,7 +49,8 @@ final class Hub {
         String otp;
         /** Chats and mail: the sender's or group's picture, loaded when drawn; null if none. */
         android.graphics.drawable.Icon photo;
-        /** Chats: the last messages, oldest first, each {sender, text}; sender null = the user. Empty if not a chat. */
+        /** Chats: the last messages, oldest first, each {sender, text, data uri, data mime type}; sender null = the
+         *  user; uri and mime null unless the message carries a file (a voice message: audio/ogg). Empty if not a chat. */
         List<String[]> msgs = new ArrayList<>();
         /** Chats: how many messages the notification holds (unread, for WhatsApp); 0 if not a chat. */
         int msgCount;
