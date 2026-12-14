@@ -407,7 +407,7 @@ final class PopupView extends LinearLayout {
         TextView b = (TextView) chat.getChildAt(chat.getChildCount() - 1);
         b.setTextColor(RingView.lighten(it.color));
         b.setOnClickListener(v -> svc.playVoice(m[2], it, playing ->
-                b.setText((playing ? "\u23F8  " : "\u25B6  ") + label + (m[0] == null ? "  \u2713\u2713" : ""))));
+                b.setText((playing ? "\u23F8  " : "\u25B6  ") + label)));
     }
 
     private void addBubble(LinearLayout chat, CharSequence text, boolean mine) {

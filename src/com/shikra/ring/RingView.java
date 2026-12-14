@@ -121,7 +121,6 @@ final class RingView extends View {
     private float cometCx = -1;
 
     private static float easeInOut(float t) { return t < 0.5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2; }
-    private static float easeOut(float t) { return 1 - (1 - t) * (1 - t); }
 
     /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot. */
     void blink(int style) {

@@ -602,6 +602,7 @@ public class OverlayService extends AccessibilityService
     private android.media.MediaPlayer voice;
     private String voiceUri;
     private java.util.function.Consumer<Boolean> voiceUi;
+    private android.media.AudioFocusRequest voiceFocus;
 
     /**
      * Plays a chat's voice message from the address the app put in its notification; a second tap stops it.
@@ -614,10 +615,17 @@ public class OverlayService extends AccessibilityService
         voiceUri = uri;
         voiceUi = ui;
         try {
-            android.media.MediaPlayer p = voice = new android.media.MediaPlayer();
-            p.setAudioAttributes(new android.media.AudioAttributes.Builder()
+            android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder()
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
+            // music pauses while the voice message plays and resumes after it
+            voiceFocus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(aa).setOnAudioFocusChangeListener(ch -> {
+                        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) stopVoice();
+                    }).build();
+            getSystemService(android.media.AudioManager.class).requestAudioFocus(voiceFocus);
+            android.media.MediaPlayer p = voice = new android.media.MediaPlayer();
+            p.setAudioAttributes(aa);
             p.setDataSource(this, android.net.Uri.parse(uri));
             p.setOnPreparedListener(android.media.MediaPlayer::start);
             p.setOnCompletionListener(x -> stopVoice());
@@ -633,6 +641,7 @@ public class OverlayService extends AccessibilityService
 
     private void stopVoice() {
         if (voice != null) { try { voice.release(); } catch (Exception ignored) {} voice = null; }
+        if (voiceFocus != null) { getSystemService(android.media.AudioManager.class).abandonAudioFocusRequest(voiceFocus); voiceFocus = null; }
         if (voiceUi != null) voiceUi.accept(false);
         voiceUi = null;
         voiceUri = null;
