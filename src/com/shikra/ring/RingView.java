@@ -170,7 +170,7 @@ final class RingView extends View {
         if (top != null) glowColor = top.color;
         else if (live != null && live.type == Hub.CALL) glowColor = live.color;
         if (glowColor != 0) {
-            float outer = rr + (sides ? 4.5f : 10) * d; // with the capsule, keep the glow inside it
+            float outer = rr + (!box.isEmpty() ? 1.3f : 10) * d; // with the capsule, keep the glow inside it
             if (glowColor != shaderColor || outer != shaderOuter || cx != shaderCx) {
                 shaderColor = glowColor; shaderOuter = outer; shaderCx = cx;
                 glow.setShader(new RadialGradient(cx, cy, outer,
@@ -272,7 +272,8 @@ final class RingView extends View {
     boolean keepSeen = true;
 
     private void drawCompact(Canvas c, float rr) {
-        float h2 = rr + 5 * d, pad = 8 * d, iconS = 18 * d;
+        // as tall as the ring's outer edge: the capsule hugs the camera like the iPhone's island
+        float h2 = rr + 1.3f * d, pad = 8 * d, iconS = 18 * d;
         circle.set(cx - h2, cy - h2, cx + h2, cy + h2);
         // read notifications: a small capsule with their apps and count while any are left,
         // or (switched off) just the ring, like the iPhone keeps them out of the island
@@ -329,7 +330,7 @@ final class RingView extends View {
         // a new notification during a call or timer: its own small circle beside the capsule (iPhone's "minimal")
         // not beside a brief system flash: it is gone in 1.8 s, and its short text needs the room
         Drawable ni = live != null && live.type != Hub.SYSTEM && top != null && notifNew ? icon(top.pkg) : null;
-        float br = h2 - 3 * d, bGap = 4 * d;
+        float br = h2 - 1 * d, bGap = 4 * d;
         float textX = cx + rr + pad;
         // left of the app icon: up to three small overlapping icons of other apps, as far as the status bar leaves room
         float miniEnd = showIcon ? iconX - 4 * d : cx - rr - 6 * d; // right edge of the nearest small icon
