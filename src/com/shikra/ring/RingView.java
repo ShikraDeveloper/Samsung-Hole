@@ -171,12 +171,15 @@ final class RingView extends View {
     private static float easeInOut(float t) { return t < 0.5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2; }
 
     /** Like an old notification LED, for about 5.6 s: 0 breathe, 1 blink, 2 chase (a light runs round), 3 dot, 4 shine. */
-    void blink(int style) {
-        if (style == 4) { pulse(4, false); return; } // the new-message shine, four sweeps
+    void blink(int style) { blink(style, false); }
+
+    /** short: 3.5 s, for the screen-off light, as Samsung turns that screen off again after about 4 s. */
+    void blink(int style, boolean short_) {
+        if (style == 4) { pulse(short_ ? 2 : 4, false); return; } // the new-message shine
         stopAnim();
         ledStyle = style;
         anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(5600);
+        anim.setDuration(short_ ? 3500 : 5600);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
         anim.addUpdateListener(a -> { ledT = (float) a.getAnimatedValue(); invalidate(); });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {

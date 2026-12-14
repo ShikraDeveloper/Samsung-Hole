@@ -137,7 +137,7 @@ public class OverlayService extends AccessibilityService
                 cancelWake();
                 refresh(false);
                 // waking the phone shows missed notifications the way an LED did; only while the screen is on
-                if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink(sp.getInt(Prefs.LED, Prefs.LED_DEF));
+                if (!landscape && sp.getBoolean(Prefs.PULSE, true) && hasUnseen()) ring.blink(sp.getInt(Prefs.LED, Prefs.LED_DEF), woke);
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
                 Hub.main.removeCallbacks(sleepAgain); // you unlocked it: the screen stays yours
@@ -282,14 +282,21 @@ public class OverlayService extends AccessibilityService
     private boolean woke;
     private String fgAtWake;
     // a few lights per new notification (10 x 30 s = 5 min), not all night
-    private static final int MAX_WAKES = 10;
+    // each wait twice the last (30 s, 1, 2, 4, 8, then 15 min): 7 lights over about half an hour
+    private static final int MAX_WAKES = 7;
     private int wakes;
     private PendingIntent wakePi;
 
     private boolean wakeWanted() {
         Hub.Item top = Hub.top();
         return top != null && !top.quiet && !seen.contains(top.sig())
-                && sp.getBoolean(Prefs.WAKE, true) && sp.getBoolean(Prefs.PULSE, true);
+                && sp.getBoolean(Prefs.WAKE, true) && sp.getBoolean(Prefs.PULSE, true) && !nightQuiet();
+    }
+
+    /** 11 PM to 7 AM the screen stays off, if asked; the ring still lights when you wake the phone. */
+    private boolean nightQuiet() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return (h >= 23 || h < 7) && sp.getBoolean(Prefs.NIGHT, true);
     }
 
     private PendingIntent wakePi() {
@@ -302,7 +309,8 @@ public class OverlayService extends AccessibilityService
         int every = sp.getInt(Prefs.REMIND, Prefs.REMIND_DEF);
         if (every <= 0 || wakes >= MAX_WAKES || !wakeWanted()) return;
         AlarmManager am = getSystemService(AlarmManager.class);
-        long at = System.currentTimeMillis() + every * 1000L;
+        long wait = Math.min(every * 1000L << Math.max(0, wakes - 1), 15 * 60_000L);
+        long at = System.currentTimeMillis() + wait;
         if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakePi());
     }
@@ -340,7 +348,7 @@ public class OverlayService extends AccessibilityService
         woke = true;
         fgAtWake = fgPkg;
         showCover();
-        Hub.main.postDelayed(sleepAgain, 6500); // the LED style runs 5.6 s
+        Hub.main.postDelayed(sleepAgain, 4000); // the short LED style runs 3.5 s
     }
 
     // we turned the screen on: turn it off again, unless you unlocked it meanwhile
@@ -364,6 +372,7 @@ public class OverlayService extends AccessibilityService
         }
         WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         p.width = p.height = WindowManager.LayoutParams.MATCH_PARENT;
+        p.screenBrightness = 0.1f; // dim: only the ring shows, and it saves battery and eyes in the dark
         coverAdded = addView(cover, p);
         // the ring's window goes back on top of the cover
         removeView(ring, ringAdded); ringAdded = false;

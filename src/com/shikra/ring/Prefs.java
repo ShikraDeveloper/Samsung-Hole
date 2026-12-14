@@ -21,6 +21,8 @@ final class Prefs {
     static final int REMIND_DEF = 30;
     /** Screen off: light the screen for a moment for new notifications, and again at the reminder interval. */
     static final String WAKE = "wake";
+    /** ... but not from 11 PM to 7 AM. */
+    static final String NIGHT = "nightQuiet";
     /** Ring thickness in tenths of a dp, and the light's speed in ms per sweep. */
     static final String RING = "ringW", SPEED = "sweepMs";
     static final int RING_DEF = 18, SPEED_DEF = 1500;

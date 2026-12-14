@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         col.addView(toggle("Show the island beside the hole", Prefs.SIDES, true));
         col.addView(toggle("Animate new notifications (pulse, island and LED)", Prefs.PULSE, true));
         col.addView(toggle("Screen off: light up for new and unread notifications", Prefs.WAKE, true));
+        col.addView(toggle("Screen off: stay dark at night (11 PM - 7 AM)", Prefs.NIGHT, true));
         col.addView(toggle("Status bar shows notifications as a dot (Samsung setting)", Prefs.DOTS, false));
         col.addView(toggle("After reading, keep a small island with the app icons", Prefs.KEEP, true));
         col.addView(picker("LED style when you wake the phone", Prefs.LED,
@@ -100,7 +101,7 @@ public class MainActivity extends Activity {
         col.addView(button("Send a test notification", v -> sendTest()));
 
         TextView foot = text("Battery: no background service of its own and no polling. With the screen off it lights the screen "
-                + "for a few seconds for an unread notification, at most 10 times (turn off above). "
+                + "dimly for a few seconds for an unread notification, 7 times over half an hour (turn off above). "
                 + "It only redraws when a notification changes, and once a second during a call, timer or song "
                 + "while the screen is on.", 12, 0xFF8A9199, false);
         foot.setPadding(0, dp(20), 0, 0);
