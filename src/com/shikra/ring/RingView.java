@@ -559,9 +559,5 @@ final class RingView extends View {
     }
 
     /** Capsule text is drawn a bit lighter than the app colour so it reads on black. */
-    static int lighten(int c) {
-        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
-        r = r + (255 - r) / 4; g = g + (255 - g) / 4; b = b + (255 - b) / 4;
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
+    static int lighten(int c) { return blend(c, 0xFFFFFFFF, 0.25f); }
 }

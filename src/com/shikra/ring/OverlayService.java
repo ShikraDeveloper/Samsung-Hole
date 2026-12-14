@@ -344,6 +344,7 @@ public class OverlayService extends AccessibilityService
         Hub.main.removeCallbacks(tick);
         Hub.main.removeCallbacks(endFlash);
         Hub.main.removeCallbacks(seenAfterOpen);
+        stopRemind();
         Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
         if (torchCb != null) {
