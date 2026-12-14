@@ -111,6 +111,8 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
+    private final android.graphics.Path streak = new android.graphics.Path();
+    private final android.graphics.Matrix turn = new android.graphics.Matrix();
     // Samsung's easing curves for the swell, the sink and the streak
     private static final android.view.animation.PathInterpolator
             SWELL = new android.view.animation.PathInterpolator(0.33f, 0f, 0.5f, 1f),
@@ -243,9 +245,13 @@ final class RingView extends View {
                 ripple.setAlpha(77); // 30%: the faint band
                 c.drawCircle(cx, cy, r, ripple);
                 float x = cx + D * (-1.07f + 2.11f * SWEEP.getInterpolation(Math.min(f / 60f, 1f)));
+                // only the streak is turned 45°; the ring stays where it is
+                streak.reset();
+                streak.addRect(x - 0.24f * D, cy - 1.25f * D, x + 0.24f * D, cy + 1.25f * D, android.graphics.Path.Direction.CW);
+                turn.setRotate(45, x, cy);
+                streak.transform(turn);
                 c.save();
-                c.rotate(45, x, cy);
-                c.clipRect(x - 0.24f * D, cy - 1.25f * D, x + 0.24f * D, cy + 1.25f * D);
+                c.clipPath(streak);
                 ripple.setAlpha(255); // the streak: full light where it crosses the band
                 c.drawCircle(cx, cy, r, ripple);
                 c.restore();
