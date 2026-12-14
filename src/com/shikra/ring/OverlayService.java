@@ -281,7 +281,6 @@ public class OverlayService extends AccessibilityService
     private static final String WAKE_ACTION = "com.shikra.ring.WAKE";
     private boolean woke;
     private String fgAtWake;
-    // a few lights per new notification (10 x 30 s = 5 min), not all night
     // each wait twice the last (30 s, 1, 2, 4, 8, then 15 min): 7 lights over about half an hour
     private static final int MAX_WAKES = 7;
     private int wakes;
