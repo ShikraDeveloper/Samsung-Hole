@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
         col.setPadding(dp(20), dp(24), dp(20), dp(32));
         scroll.addView(col);
 
-        col.addView(text("Shikra Ring", 30, 0xFFE8EAED, true));
+        col.addView(text("Punch Light", 30, 0xFFE8EAED, true));
         TextView intro = text("A light around your camera hole. Notifications glow in the app's colour, "
                 + "live activities sit on both sides of the hole, and a tap opens the message.", 15, 0xFFB4BCC6, false);
         intro.setPadding(0, dp(8), 0, dp(12));
@@ -115,10 +115,10 @@ public class MainActivity extends Activity {
         super.onResume();
         NotificationManager nm = getSystemService(NotificationManager.class);
         boolean n = nm.isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
-        notifStatus.setText(n ? "On ✓" : "Off · turn on Shikra Ring");
+        notifStatus.setText(n ? "On ✓" : "Off · turn on Punch Light");
         notifStatus.setTextColor(n ? 0xFF4ADE80 : 0xFFF87171);
         boolean a = a11yOn();
-        a11yStatus.setText(a ? "On ✓" : "Off · Installed apps › Shikra Ring › On");
+        a11yStatus.setText(a ? "On ✓" : "Off · Installed apps › Punch Light › On");
         a11yStatus.setTextColor(a ? 0xFF4ADE80 : 0xFFF87171);
     }
 
@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
                 PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "test")
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Shikra Ring")
+                .setContentTitle("Punch Light")
                 .setContentText("Test notification. Tap the ring to read it.")
                 .setColor(0xFF2DD4BF)
                 .setAutoCancel(true)

@@ -177,7 +177,7 @@ public class OverlayService extends AccessibilityService
             for (Hub.Item i : Hub.items) if (i.key.equals(pillKey) && i.photo != null) pill.setPhoto(ring.photo(i));
         };
         tap = new View(this);
-        tap.setContentDescription("Shikra Ring");
+        tap.setContentDescription("Punch Light");
         tap.setHapticFeedbackEnabled(false); // buzz() instead: View haptics obey the often-off "touch interactions" switch
         tap.setOnClickListener(v -> {
             buzz();
