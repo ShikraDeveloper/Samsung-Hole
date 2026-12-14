@@ -295,8 +295,10 @@ public class OverlayService extends AccessibilityService
 
     /** Under 15% and not charging: the screen stays off, to save what is left. */
     private boolean batteryLow() {
-        android.os.BatteryManager bm = getSystemService(android.os.BatteryManager.class);
-        return !bm.isCharging() && bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) < 15;
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return false;
+        int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) * 100 / Math.max(1, b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+        return b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) == 0 && level < 15;
     }
 
     /** 11 PM to 7 AM the screen stays off, if asked; the ring still lights when you wake the phone. */
