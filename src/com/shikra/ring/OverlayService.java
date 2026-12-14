@@ -123,6 +123,7 @@ public class OverlayService extends AccessibilityService
                 screenOn = false;
                 Hub.main.removeCallbacks(sleepAgain);
                 woke = false;
+                hideCover();
                 scheduleWake();
                 hidePill();
                 hidePopup();
@@ -140,6 +141,8 @@ public class OverlayService extends AccessibilityService
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 screenOn = true;
                 Hub.main.removeCallbacks(sleepAgain); // you unlocked it: the screen stays yours
+                woke = false;
+                hideCover();
                 markSeen(); // the lock screen already showed them; also rebinds an open card with the hidden text
             } else if (Intent.ACTION_POWER_CONNECTED.equals(a)) {
                 Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -330,13 +333,38 @@ public class OverlayService extends AccessibilityService
                 PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "shikra:light");
         w.acquire(1000);
         woke = true;
+        showCover();
         Hub.main.postDelayed(sleepAgain, 6500); // the LED style runs 5.6 s
     }
 
     // we turned the screen on: turn it off again, unless you unlocked it meanwhile
     private final Runnable sleepAgain = () -> {
-        if (woke && screenOn && locked()) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        if (woke && screenOn) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     };
+
+    // while we light the screen it stays black (OLED pixels off), only the ring above shows; a touch lifts it
+    private View cover;
+    private boolean coverAdded;
+
+    private void showCover() {
+        if (coverAdded) return;
+        if (cover == null) {
+            cover = new View(this);
+            cover.setBackgroundColor(0xFF000000);
+            cover.setOnTouchListener((v, e) -> { woke = false; Hub.main.removeCallbacks(sleepAgain); hideCover(); return true; });
+        }
+        WindowManager.LayoutParams p = base(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        p.width = p.height = WindowManager.LayoutParams.MATCH_PARENT;
+        coverAdded = addView(cover, p);
+        // the ring's window goes back on top of the cover
+        removeView(ring, ringAdded); ringAdded = false;
+        layout();
+    }
+
+    private void hideCover() {
+        removeView(cover, coverAdded);
+        coverAdded = false;
+    }
 
     private void stopRemind() {
         Hub.main.removeCallbacks(remind);
@@ -425,6 +453,7 @@ public class OverlayService extends AccessibilityService
         stopRemind();
         cancelWake();
         Hub.main.removeCallbacks(sleepAgain);
+        hideCover();
         Hub.flash = null;
         try { unregisterReceiver(screenRx); } catch (Exception ignored) {}
         if (torchCb != null) {
