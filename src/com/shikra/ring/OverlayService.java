@@ -290,7 +290,13 @@ public class OverlayService extends AccessibilityService
     private boolean wakeWanted() {
         Hub.Item top = Hub.top();
         return top != null && !top.quiet && !seen.contains(top.sig())
-                && sp.getBoolean(Prefs.WAKE, true) && sp.getBoolean(Prefs.PULSE, true) && !nightQuiet();
+                && sp.getBoolean(Prefs.WAKE, true) && sp.getBoolean(Prefs.PULSE, true) && !nightQuiet() && !batteryLow();
+    }
+
+    /** Under 15% and not charging: the screen stays off, to save what is left. */
+    private boolean batteryLow() {
+        android.os.BatteryManager bm = getSystemService(android.os.BatteryManager.class);
+        return !bm.isCharging() && bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) < 15;
     }
 
     /** 11 PM to 7 AM the screen stays off, if asked; the ring still lights when you wake the phone. */
