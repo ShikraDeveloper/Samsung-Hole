@@ -87,6 +87,10 @@ public class MainActivity extends Activity {
                 new String[]{"Breathe", "Blink", "Chase", "Dot"}, new int[]{0, 1, 2, 3}, Prefs.LED_DEF));
         col.addView(picker("Light again while a notification is unread", Prefs.REMIND,
                 new String[]{"Off", "30 sec", "1 min", "2 min"}, new int[]{0, 30, 60, 120}, Prefs.REMIND_DEF));
+        col.addView(picker("Ring thickness", Prefs.RING,
+                new String[]{"Thin", "Normal", "Thick"}, new int[]{14, 18, 24}, Prefs.RING_DEF));
+        col.addView(picker("Light speed", Prefs.SPEED,
+                new String[]{"Slow", "Normal", "Fast"}, new int[]{2200, 1500, 1000}, Prefs.SPEED_DEF));
         col.addView(slider("Space kept for the clock (left)", Prefs.LEFT, Prefs.LEFT_DEF, 40, 160));
         col.addView(slider("Space kept for status icons (right)", Prefs.RIGHT, Prefs.RIGHT_DEF, 40, 180));
         col.addView(slider("Ring gap around the hole", Prefs.EXTRA, Prefs.EXTRA_DEF, 0, 8));

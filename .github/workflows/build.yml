@@ -20,6 +20,8 @@ jobs:
           java -cp /tmp/otp com.shikra.ring.Otp
           javac -d /tmp/otp src/com/shikra/ring/Fresh.java
           java -cp /tmp/otp com.shikra.ring.Fresh
+          javac -d /tmp/otp src/com/shikra/ring/Tint.java
+          java -cp /tmp/otp com.shikra.ring.Tint
       - name: Build
         env:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}

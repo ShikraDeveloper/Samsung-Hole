@@ -447,6 +447,7 @@ public class OverlayService extends AccessibilityService
         if (Prefs.REMIND.equals(key)) stopRemind(); // the next reminder uses the new interval
         refresh(false);
         if (Prefs.LED.equals(key)) ring.blink(s.getInt(key, Prefs.LED_DEF)); // preview the style just picked
+        if (Prefs.SPEED.equals(key)) ring.pulse(); // and the speed
     }
 
     private void refresh(boolean fresh) {
@@ -472,6 +473,7 @@ public class OverlayService extends AccessibilityService
         // Do Not Disturb: a silenced notification only colours the ring, it never opens the capsule
         boolean notifNew = top != null && !top.quiet && !seen.contains(top.sig());
         ring.keepSeen = sp.getBoolean(Prefs.KEEP, true);
+        ring.setStyle(sp.getInt(Prefs.RING, Prefs.RING_DEF) / 10f, sp.getInt(Prefs.SPEED, Prefs.SPEED_DEF));
         ring.setModel(lv, top, notifNew, count, icons,
                 sp.getBoolean(Prefs.SIDES, true), locked(),
                 sp.getInt(Prefs.LEFT, Prefs.LEFT_DEF),

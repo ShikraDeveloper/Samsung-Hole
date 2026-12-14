@@ -143,7 +143,7 @@ public class NotifService extends NotificationListenerService {
                 lv.key = sbn.getKey();
                 lv.pkg = pkg;
                 lv.app = label(pkg);
-                lv.color = colorFor(pkg, n, lv.type);
+                lv.color = colorFor(this, pkg, n, lv.type);
                 lv.content = n.contentIntent;
                 if (n.actions != null) Collections.addAll(lv.actions, n.actions);
                 if (best == null || lv.type > best.type) best = lv;
@@ -169,7 +169,7 @@ public class NotifService extends NotificationListenerService {
             it.text = text;
             it.otp = Otp.find(text);
             if (it.otp == null) it.otp = Otp.find(title);
-            it.color = colorFor(pkg, n, -1);
+            it.color = colorFor(this, pkg, n, -1);
             it.postTime = sbn.getPostTime();
             it.when = n.when > 0 ? n.when : it.postTime;
             // Do Not Disturb (or the user's "hide pop-ups") silenced it: light the ring, but no island or pulse
@@ -226,7 +226,7 @@ public class NotifService extends NotificationListenerService {
         return l;
     }
 
-    static int colorFor(String pkg, Notification n, int liveType) {
+    static int colorFor(android.content.Context ctx, String pkg, Notification n, int liveType) {
         switch (pkg) {
             case "com.whatsapp":
             case "com.whatsapp.w4b": return 0xFF25D366;
@@ -252,6 +252,29 @@ public class NotifService extends NotificationListenerService {
             int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
             if (max - min > 40 && max > 70) return c | 0xFF000000; // skip greys/black
         }
-        return 0xFF4FC3F7;
+        // no colour of its own: the main colour of its icon, else the default blue
+        int ic = iconColor(ctx, pkg);
+        return ic != 0 ? ic : 0xFF4FC3F7;
+    }
+
+    // shortcut: kept until the app restarts, so an app that changes its icon keeps the old colour till then
+    private static final java.util.Map<String, Integer> iconColors = new java.util.HashMap<>();
+
+    private static int iconColor(android.content.Context c, String pkg) {
+        Integer known = iconColors.get(pkg);
+        if (known != null) return known;
+        int col = 0;
+        try {
+            android.graphics.drawable.Drawable d = c.getPackageManager().getApplicationIcon(pkg);
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, 24, 24);
+            d.draw(new android.graphics.Canvas(bm));
+            int[] px = new int[24 * 24];
+            bm.getPixels(px, 0, 24, 0, 0, 24, 24);
+            bm.recycle();
+            col = Tint.dominant(px);
+        } catch (Exception ignored) {}
+        iconColors.put(pkg, col);
+        return col;
     }
 }

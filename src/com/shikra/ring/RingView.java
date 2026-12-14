@@ -58,6 +58,7 @@ final class RingView extends View {
         ring.setStrokeCap(Paint.Cap.ROUND);
         // whole pixels: a 5.06 px line spreads each edge over two half-lit pixels
         lw = Math.max(1, Math.round(RING_W * d));
+        nib.setColor(0xFFFFFFFF);
         ring.setStrokeWidth(lw);
         track.setStyle(Paint.Style.STROKE);
         track.setStrokeWidth(lw);
@@ -111,7 +112,7 @@ final class RingView extends View {
     void pulse(int n, boolean ignite) {
         stopAnim();
         igniteMs = ignite ? 400 : 0;
-        float total = igniteMs + n * SWEEP_MS;
+        float total = igniteMs + n * sweepMs;
         anim = ValueAnimator.ofFloat(0f, total);
         anim.setDuration((long) total);
         anim.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -123,13 +124,14 @@ final class RingView extends View {
     }
 
     private float rippleT = -1f;
-    private static final float SWEEP_MS = 1500;
+    private float sweepMs = 1500;
+    private final Paint nib = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float igniteMs;
 
     /** True while a pulse or LED effect plays (a reminder then waits for its next turn). */
     boolean animating() { return anim != null && anim.isRunning(); }
     /** The ring's line, in dp. */
-    static final float RING_W = 1.8f;
+    static final float RING_W = Prefs.RING_DEF / 10f;
     /** a mixed toward b by t (0 = a, 1 = b), per colour channel. */
     private static int blend(int a, int b, float t) {
         int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
@@ -139,7 +141,19 @@ final class RingView extends View {
     }
 
     /** The ring's line in whole pixels. */
-    private final float lw;
+    private float lw;
+
+    /** The user's ring thickness (dp) and light speed (ms per sweep), from Settings. */
+    void setStyle(float ringDp, int sweep) {
+        float w = Math.max(1, Math.round(ringDp * d));
+        if (w == lw && sweep == sweepMs) return;
+        lw = w;
+        ring.setStrokeWidth(lw);
+        track.setStrokeWidth(lw);
+        cometColor = 0; // the comet takes the new width when next drawn
+        sweepMs = sweep;
+        invalidate();
+    }
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
     private android.graphics.LinearGradient shineShader;
     private int shineColor;
@@ -179,6 +193,20 @@ final class RingView extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (live == null && top == null) return;
+        // a new message pops the ring and capsule like a spring (the iPhone island's feel): 0.6 s, settles at 1
+        float pop = 1f;
+        if (rippleT >= 0f && igniteMs > 0f && rippleT < 600f) {
+            float x = rippleT / 600f;
+            pop = 1f + 0.12f * (float) (Math.exp(-4 * x) * Math.sin(3 * Math.PI * x));
+        }
+        if (pop == 1f) { drawAll(c); return; }
+        c.save();
+        c.scale(pop, pop, cx, cy);
+        drawAll(c);
+        c.restore();
+    }
+
+    private void drawAll(Canvas c) {
         float rr = Math.round(holeR) + lw / 2 + extra; // half the stroke: at gap 0 the ring's inner edge touches the hole
         if (sides) drawCompact(c, rr);
         else box.setEmpty();
@@ -203,7 +231,7 @@ final class RingView extends View {
         float shineEnv = 0f, shineF = 0f, ignite = 1f;
         if (rippleT >= 0f && rippleT < igniteMs) ignite = easeInOut(rippleT / igniteMs);
         else if (rippleT >= 0f) {
-            shineF = ((rippleT - igniteMs) / SWEEP_MS) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
+            shineF = ((rippleT - igniteMs) / sweepMs) % 1f * 61f; // Samsung's 61 frames: up in frames 0-9, gone by 53
             shineEnv = shineF < 9 ? SWELL.getInterpolation(shineF / 9f)
                     : shineF < 53 ? 1f - SINK.getInterpolation((shineF - 9f) / 44f) : 0f;
         }
@@ -243,6 +271,9 @@ final class RingView extends View {
         } else if (ignite < 1f) {
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
             c.drawArc(oval, -90f, 360f * ignite, false, ring);
+            // a bright white tip leads the line as it lights up
+            double a = Math.toRadians(-90 + 360 * ignite);
+            c.drawCircle(cx + rr * (float) Math.cos(a), cy + rr * (float) Math.sin(a), lw * 0.65f, nib);
         } else {
             c.drawCircle(cx, cy, rr, ring);
         }

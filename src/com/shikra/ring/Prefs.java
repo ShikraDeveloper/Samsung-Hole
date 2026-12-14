@@ -19,6 +19,9 @@ final class Prefs {
     /** While a notification is unread and the screen is on: one sweep of the light every this many seconds; 0 off. */
     static final String REMIND = "remind";
     static final int REMIND_DEF = 30;
+    /** Ring thickness in tenths of a dp, and the light's speed in ms per sweep. */
+    static final String RING = "ringW", SPEED = "sweepMs";
+    static final int RING_DEF = 18, SPEED_DEF = 1500;
     /** Space kept free for the clock (left) and the system icons (right), in dp. */
     static final int LEFT_DEF = 64, RIGHT_DEF = 96, EXTRA_DEF = 1;
 
