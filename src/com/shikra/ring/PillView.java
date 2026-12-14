@@ -33,6 +33,19 @@ final class PillView extends View {
     private float cx, cy, holeR;
 
     private Drawable icon, photo;
+    private String rawApp, rawTitle, rawText;
+
+    /** Sets (or, once it has loaded, adds) the sender's photo; the text is cut again to the room left. */
+    void setPhoto(Drawable photo) {
+        this.photo = photo;
+        float left = full.left + 16 * d, appX = left + 22 * d + 8 * d;
+        float maxW = full.width() - 32 * d - (photo != null ? PHOTO * d + 10 * d : 0);
+        float appMax = cx - holeR - 10 * d - appX;
+        this.app = appMax > 20 * d ? cut(rawApp, appP, appMax) : "";
+        this.title = cut(rawTitle, titleP, maxW);
+        this.text = cut(rawText == null ? null : rawText.replace('\n', ' '), textP, maxW);
+        invalidate();
+    }
     private static final float PHOTO = 40; // dp
     private final Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
     { badgeBg.setColor(0xFF000000); }
@@ -78,13 +91,8 @@ final class PillView extends View {
     /** Opens (or, if already open, refreshes the text and restarts the timer). */
     void show(Drawable icon, Drawable photo, String app, String title, String text, Runnable onGone) {
         this.icon = icon;
-        this.photo = photo;
-        float left = full.left + 16 * d, appX = left + 22 * d + 8 * d;
-        float maxW = full.width() - 32 * d - (photo != null ? PHOTO * d + 10 * d : 0);
-        float appMax = cx - holeR - 10 * d - appX;
-        this.app = appMax > 20 * d ? cut(app, appP, appMax) : "";
-        this.title = cut(title, titleP, maxW);
-        this.text = cut(text == null ? null : text.replace('\n', ' '), textP, maxW);
+        rawApp = app; rawTitle = title; rawText = text;
+        setPhoto(photo);
         this.onGone = onGone;
         removeCallbacks(collapse);
         if (t < 1f) animateTo(1f, 480, new OvershootInterpolator(1.1f), null);

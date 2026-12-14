@@ -430,6 +430,8 @@ final class RingView extends View {
     private final Map<String, Drawable> photos = new HashMap<>();
 
     private final java.util.Set<String> loading = new java.util.HashSet<>();
+    /** Runs when a photo read in the background is ready (the island may be showing without it). */
+    Runnable onPhotoLoaded;
 
     /** A chat's picture as a round drawable, made once per notification; null if none (or still loading). */
     Drawable photo(Hub.Item it) {
@@ -443,6 +445,7 @@ final class RingView extends View {
                     loading.remove(key);
                     photos.put(key, round(d));
                     invalidate();
+                    if (onPhotoLoaded != null) onPhotoLoaded.run();
                 }, getHandler() != null ? getHandler() : new android.os.Handler(android.os.Looper.getMainLooper()));
             }
             return null;

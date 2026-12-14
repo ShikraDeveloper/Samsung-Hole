@@ -155,6 +155,11 @@ public class OverlayService extends AccessibilityService
 
         ring = new RingView(this);
         ring.onBoxChanged = () -> { if (tapAdded) wm.updateViewLayout(tap, tapParams()); };
+        // a photo that loaded after the island opened: add it, unless the lock screen is up
+        ring.onPhotoLoaded = () -> {
+            if (!pillAdded || pillKey == null || locked()) return;
+            for (Hub.Item i : Hub.items) if (i.key.equals(pillKey) && i.photo != null) pill.setPhoto(ring.photo(i));
+        };
         tap = new View(this);
         tap.setContentDescription("Shikra Ring");
         tap.setHapticFeedbackEnabled(false); // buzz() instead: View haptics obey the often-off "touch interactions" switch
